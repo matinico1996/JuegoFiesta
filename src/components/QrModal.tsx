@@ -2,6 +2,7 @@ import { Check, Pencil, QrCode, Smartphone, Wifi, X } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { NetworkInfo, Player } from '../types/game'
+import { resolveMandoUrl } from '../utils/storage'
 
 interface QrModalProps {
   open: boolean
@@ -53,9 +54,7 @@ export function QrModal({
     return () => dialog.removeEventListener('close', handleClose)
   }, [onClose])
 
-  const port = networkInfo?.port || 3000
-  const activeIp = (customIp || networkInfo?.ip || '127.0.0.1').trim()
-  const mandoUrl = `http://${activeIp}:${port}/mando`
+  const { url: mandoUrl } = resolveMandoUrl(networkInfo, customIp)
   const connectedCount = players.filter((p) => p.claimed).length
 
   const handleApplyIp = () => {

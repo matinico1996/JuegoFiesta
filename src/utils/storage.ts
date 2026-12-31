@@ -73,3 +73,49 @@ export function getActiveTurnPlayer(
   }
   return players[currentTurnIndex % Math.max(1, players.length)]
 }
+
+function isLocalHostname(hostname: string): boolean {
+  if (!hostname) return true
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0') return true
+  if (hostname.endsWith('.local')) return true
+  if (hostname.startsWith('192.168.') || hostname.startsWith('10.')) return true
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname)) return true
+  return false
+}
+
+/**
+ * Resolves the QR URL for phones:
+ * - On cloud hosts (Render, Railway, Cloud Run, etc.), uses https://<domain>/mando automatically (no :3000 needed).
+ * - On local Mac / LAN Wi-Fi, uses http://<LAN-IP>:3000/mando (or manual IP override).
+ */
+export function resolveMandoUrl(
+  networkInfo: { ip: string; port: number } | null,
+  customIp: string
+): { url: string; isCloud: boolean } {
+  const trimmedCustom = customIp.trim()
+  const port = networkInfo?.port || 3000
+
+  if (trimmedCustom) {
+    if (/^https?:\/\//i.test(trimmedCustom)) {
+      const clean = trimmedCustom.replace(/\/+$/, '')
+      return {
+        url: clean.endsWith('/mando') ? clean : `${clean}/mando`,
+        isCloud: true,
+      }
+    }
+    return { url: `http://${trimmedCustom}:${port}/mando`, isCloud: false }
+  }
+
+  if (typeof window !== 'undefined' && !isLocalHostname(window.location.hostname)) {
+    return {
+      url: `${window.location.origin}/mando`,
+      isCloud: true,
+    }
+  }
+
+  const activeIp = (networkInfo?.ip || (typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1')).trim()
+  return {
+    url: `http://${activeIp}:${port}/mando`,
+    isCloud: false,
+  }
+}

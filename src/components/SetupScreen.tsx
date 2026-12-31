@@ -22,6 +22,7 @@ import {
   type TournamentMode,
   type TournamentState,
 } from '../types/game'
+import { resolveMandoUrl } from '../utils/storage'
 
 interface SetupScreenProps {
   state: TournamentState
@@ -54,9 +55,7 @@ export function SetupScreen({
 
   const players = state.players
   const teams = state.teams
-  const port = networkInfo?.port || 3000
-  const activeIp = (state.customIp || networkInfo?.ip || '127.0.0.1').trim()
-  const mandoUrl = `http://${activeIp}:${port}/mando`
+  const { url: mandoUrl } = resolveMandoUrl(networkInfo, state.customIp)
   const connectedCount = players.filter((p) => p.claimed).length
 
   const handleModeChange = (mode: TournamentMode) => {
