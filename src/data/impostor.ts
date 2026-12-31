@@ -10,7 +10,10 @@ export type ImpostorCategory =
 
 export interface ImpostorWord {
   id: string
+  /** Palabra secreta que reciben los inocentes */
   word: string
+  /** Palabra diferente pero similar que reciben los impostores */
+  impostorWord: string
   category: ImpostorCategory
 }
 

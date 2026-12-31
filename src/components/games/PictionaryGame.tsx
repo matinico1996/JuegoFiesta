@@ -430,6 +430,16 @@ export function PictionaryGame({ state }: PictionaryGameProps) {
 
           {showSecretOnTv && prompt && (
             <div className="rounded-3xl border-2 border-cyan-300/60 bg-cyan-500/15 p-5 text-center">
+              {session.guessedByPlayerId ? (() => {
+                const guesser = state.players.find((p) => p.id === session.guessedByPlayerId)
+                return (
+                  <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3 py-1 text-xs font-extrabold text-emerald-200">
+                    <span>
+                      🎉 {guesser?.icon} {guesser?.name} adivinó desde su celular (+{prompt.points} pts)
+                    </span>
+                  </div>
+                )
+              })() : null}
               <div className="text-xs font-extrabold tracking-wider text-cyan-300 uppercase">
                 La consigna era ({prompt.category})
               </div>
@@ -441,69 +451,80 @@ export function PictionaryGame({ state }: PictionaryGameProps) {
 
           {/* Award Points Panel */}
           <div className="party-card-gold rounded-3xl p-5">
-            <div className="text-xs font-bold tracking-wider text-amber-300 uppercase">
-              ¿Quién adivinó?
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {recipients.map((rec) => {
-                const selected = rec.id === selectedWinnerId
-                return (
-                  <button
-                    key={rec.id}
-                    type="button"
-                    onClick={() => setSelectedWinnerId(rec.id)}
-                    className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
-                      selected
-                        ? 'border-amber-300 bg-amber-400/20 text-white'
-                        : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: rec.color }}
-                    />
-                    <span>{rec.name}</span>
-                    {selected && <Check className="h-3.5 w-3.5 text-amber-300" />}
-                  </button>
-                )
-              })}
-            </div>
-
             {session.phase !== 'awarded' && prompt ? (
-              <div className="mt-4 flex flex-col gap-2">
+              <>
+                <div className="text-xs font-bold tracking-wider text-amber-300 uppercase">
+                  ¿Quién adivinó? (o tocan la opción en su celu)
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {recipients.map((rec) => {
+                    const selected = rec.id === selectedWinnerId
+                    return (
+                      <button
+                        key={rec.id}
+                        type="button"
+                        onClick={() => setSelectedWinnerId(rec.id)}
+                        className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+                          selected
+                            ? 'border-amber-300 bg-amber-400/20 text-white'
+                            : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                        }`}
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: rec.color }}
+                        />
+                        <span>{rec.name}</span>
+                        {selected && <Check className="h-3.5 w-3.5 text-amber-300" />}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="mt-4 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      socket.emit('pictionary:award', {
+                        targetId: selectedWinnerId,
+                        returnToHub: true,
+                      })
+                    }
+                    className="w-full cursor-pointer rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 py-4 font-display text-xl font-black text-slate-950 shadow-lg transition hover:brightness-110"
+                  >
+                    ¡Adivinaron! (+{prompt.points} pts)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      socket.emit('pictionary:award', {
+                        targetId: selectedWinnerId,
+                        returnToHub: false,
+                      })
+                    }
+                    className="w-full cursor-pointer rounded-xl border border-white/15 bg-white/5 py-2.5 text-xs font-bold text-slate-200 hover:bg-white/10"
+                  >
+                    Sumar +{prompt.points} pts y seguir dibujando acá
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-col gap-2.5">
                 <button
                   type="button"
-                  onClick={() =>
-                    socket.emit('pictionary:award', {
-                      targetId: selectedWinnerId,
-                      returnToHub: true,
-                    })
-                  }
-                  className="w-full cursor-pointer rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 py-4 font-display text-xl font-black text-slate-950 shadow-lg transition hover:brightness-110"
+                  onClick={() => socket.emit('pictionary:next-round')}
+                  className="w-full cursor-pointer rounded-2xl bg-amber-400 py-3.5 font-display text-lg font-black text-slate-950"
                 >
-                  ¡Adivinaron! (+{prompt.points} pts)
+                  ¡Puntos sumados! Siguiente dibujo →
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    socket.emit('pictionary:award', {
-                      targetId: selectedWinnerId,
-                      returnToHub: false,
-                    })
-                  }
-                  className="w-full cursor-pointer rounded-xl border border-white/15 bg-white/5 py-2.5 text-xs font-bold text-slate-200 hover:bg-white/10"
+                  onClick={() => socket.emit('host:go-to-hub')}
+                  className="w-full cursor-pointer rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm font-bold text-slate-200 hover:bg-white/10"
                 >
-                  Sumar +{prompt.points} pts y seguir dibujando acá
+                  Volver a la Ruleta
                 </button>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => socket.emit('pictionary:next-round')}
-                className="mt-4 w-full cursor-pointer rounded-2xl bg-amber-400 py-3.5 font-display text-lg font-black text-slate-950"
-              >
-                ¡Puntos sumados! Siguiente dibujo →
-              </button>
             )}
           </div>
         </div>

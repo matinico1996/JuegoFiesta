@@ -255,6 +255,26 @@ function pickPictionaryOptions(excludeIds = []) {
   return [pickByDiff('facil'), pickByDiff('medio'), pickByDiff('dificil')].filter(Boolean)
 }
 
+function buildPictionaryGuessOptions(correctPrompt) {
+  if (!correctPrompt) return []
+  const sameDiff = shuffle(
+    PICTIONARY_PROMPTS.filter(
+      (p) => p.id !== correctPrompt.id && p.difficulty === correctPrompt.difficulty
+    )
+  )
+  const others = shuffle(
+    PICTIONARY_PROMPTS.filter(
+      (p) => p.id !== correctPrompt.id && p.difficulty !== correctPrompt.difficulty
+    )
+  )
+  const distractors = [...sameDiff.slice(0, 4), ...others].slice(0, 5)
+  return shuffle([correctPrompt, ...distractors]).map((p) => ({
+    id: p.id,
+    prompt: p.prompt,
+    category: p.category,
+  }))
+}
+
 function createGameSession(gameId) {
   const activePlayerId = getActiveTurnPlayerId()
   const rivalPlayerId = getRivalTurnPlayerId()
@@ -310,6 +330,10 @@ function createGameSession(gameId) {
         drawerId: activePlayerId,
         options: pickPictionaryOptions(),
         prompt: null,
+        guessOptions: [],
+        wrongGuessIdsByPlayer: {},
+        guessCooldownByPlayer: {},
+        guessedByPlayerId: null,
         duration: 60,
         secondsLeft: 60,
         timerRunning: false,
@@ -326,6 +350,7 @@ function createGameSession(gameId) {
         phase: 'config',
         impostorCount: 2,
         showCategoryHint: true,
+        blindImpostorMode: true,
         selectedCategory: 'Aleatoria',
         secretWord: null,
         impostorIds: [],
@@ -1158,6 +1183,10 @@ io.on('connection', (socket) => {
       state.usedIds.pictionary.push(prompt.id)
     }
     pic.prompt = prompt
+    pic.guessOptions = buildPictionaryGuessOptions(prompt)
+    pic.wrongGuessIdsByPlayer = {}
+    pic.guessCooldownByPlayer = {}
+    pic.guessedByPlayerId = null
     pic.phase = 'drawing'
     pic.strokes = []
     pic.secondsLeft = pic.duration
@@ -1165,6 +1194,49 @@ io.on('connection', (socket) => {
     pic.awarded = false
     emitSfx({ type: 'card-flip' })
     broadcastState(true)
+  })
+
+  socket.on('pictionary:guess-option', ({ optionId, playerId } = {}, ack) => {
+    const pic = state.session?.pictionary
+    if (!pic || pic.phase !== 'drawing' || !pic.prompt || !optionId) return
+    const senderId = playerId || socketToPlayerId.get(socket.id)
+    if (!senderId || senderId === pic.drawerId) return
+
+    const now = Date.now()
+    const cooldownUntil = pic.guessCooldownByPlayer?.[senderId] || 0
+    if (now < cooldownUntil) {
+      ack?.({ ok: false, cooldownUntil })
+      return
+    }
+
+    if (optionId === pic.prompt.id) {
+      // Correct guess! Award points to guesser's team (or individual guesser)
+      pic.guessedByPlayerId = senderId
+      pic.timerRunning = false
+      pic.phase = 'awarded'
+      pic.awarded = true
+
+      let targetId = senderId
+      if (state.mode === 'teams' && state.teams.length > 0) {
+        const guesserTeam = state.teams.find((t) => t.playerIds.includes(senderId))
+        targetId =
+          guesserTeam?.id || state.teams[state.currentTurnIndex % state.teams.length]?.id || senderId
+      }
+
+      ack?.({ ok: true, correct: true })
+      awardPointsAndAdvance(targetId, pic.prompt.points, false)
+    } else {
+      if (!pic.wrongGuessIdsByPlayer) pic.wrongGuessIdsByPlayer = {}
+      if (!pic.guessCooldownByPlayer) pic.guessCooldownByPlayer = {}
+      const prevWrong = pic.wrongGuessIdsByPlayer[senderId] || []
+      if (!prevWrong.includes(optionId)) {
+        pic.wrongGuessIdsByPlayer[senderId] = [...prevWrong, optionId]
+      }
+      const nextCooldown = now + 4000
+      pic.guessCooldownByPlayer[senderId] = nextCooldown
+      ack?.({ ok: true, correct: false, cooldownUntil: nextCooldown })
+      broadcastState()
+    }
   })
 
   socket.on('pictionary:set-duration', ({ duration } = {}) => {
@@ -1390,14 +1462,18 @@ io.on('connection', (socket) => {
   // GAME E: EL IMPOSTOR (5 FASES + ÚLTIMA BALA + PUNTAJES INTEGRADOS)
   // =========================================================================
 
-  socket.on('impostor:config', ({ impostorCount, showCategoryHint, selectedCategory } = {}) => {
-    const imp = state.session?.impostor
-    if (!imp || imp.phase !== 'config') return
-    if (impostorCount === 1 || impostorCount === 2) imp.impostorCount = impostorCount
-    if (typeof showCategoryHint === 'boolean') imp.showCategoryHint = showCategoryHint
-    if (typeof selectedCategory === 'string') imp.selectedCategory = selectedCategory
-    broadcastState()
-  })
+  socket.on(
+    'impostor:config',
+    ({ impostorCount, showCategoryHint, blindImpostorMode, selectedCategory } = {}) => {
+      const imp = state.session?.impostor
+      if (!imp || imp.phase !== 'config') return
+      if (impostorCount === 1 || impostorCount === 2) imp.impostorCount = impostorCount
+      if (typeof showCategoryHint === 'boolean') imp.showCategoryHint = showCategoryHint
+      if (typeof blindImpostorMode === 'boolean') imp.blindImpostorMode = blindImpostorMode
+      if (typeof selectedCategory === 'string') imp.selectedCategory = selectedCategory
+      broadcastState()
+    }
+  )
 
   socket.on('impostor:deal-roles', () => {
     const imp = state.session?.impostor

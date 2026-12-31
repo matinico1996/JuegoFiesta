@@ -411,55 +411,183 @@ export function MandoPictionaryController({ state, player }: MandoPictionaryCont
     )
   }
 
-  // --- SPECTATORS / GUESSERS PHONE: CLOCK + FLOATING REACTIONS TO TV ---
+  // --- SPECTATORS / GUESSERS PHONE: MULTIPLE-CHOICE OPTIONS + REACTIONS ---
   const sendReaction = (emoji: string) => {
     socket.emit('pictionary:reaction', { emoji })
     setReactionPulse(emoji)
     window.setTimeout(() => setReactionPulse(null), 260)
   }
 
+  const guesser = session.guessedByPlayerId
+    ? state.players.find((p) => p.id === session.guessedByPlayerId)
+    : null
+  const myWrongIds = session.wrongGuessIdsByPlayer?.[player.id] ?? []
+  const myCooldownUntil = session.guessCooldownByPlayer?.[player.id] ?? 0
+
   return (
-    <div className="space-y-4">
-      <div className="party-card rounded-3xl p-6 text-center">
-        <div className="text-xs font-extrabold tracking-widest text-cyan-300 uppercase">
-          Pictionary en vivo
+    <SpectatorPictionaryPanel
+      state={state}
+      player={player}
+      drawer={drawer}
+      guesser={guesser}
+      myWrongIds={myWrongIds}
+      myCooldownUntil={myCooldownUntil}
+      reactionPulse={reactionPulse}
+      onSendReaction={sendReaction}
+    />
+  )
+}
+
+interface SpectatorPictionaryPanelProps {
+  state: TournamentState
+  player: Player
+  drawer: Player | undefined
+  guesser: Player | null | undefined
+  myWrongIds: string[]
+  myCooldownUntil: number
+  reactionPulse: string | null
+  onSendReaction: (emoji: string) => void
+}
+
+function SpectatorPictionaryPanel({
+  state,
+  player,
+  drawer,
+  guesser,
+  myWrongIds,
+  myCooldownUntil,
+  reactionPulse,
+  onSendReaction,
+}: SpectatorPictionaryPanelProps) {
+  const socket = getSocket()
+  const session = state.session?.pictionary
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (myCooldownUntil <= Date.now()) return
+    const id = window.setInterval(() => {
+      const t = Date.now()
+      setNow(t)
+      if (t >= myCooldownUntil) window.clearInterval(id)
+    }, 200)
+    return () => window.clearInterval(id)
+  }, [myCooldownUntil])
+
+  if (!session) return null
+
+  const cooldownLeft = Math.max(0, Math.ceil((myCooldownUntil - now) / 1000))
+  const isCoolingDown = cooldownLeft > 0
+
+  if (session.phase === 'awarded') {
+    const iGuessedIt = session.guessedByPlayerId === player.id
+    return (
+      <div className="party-card-gold space-y-4 rounded-3xl p-6 text-center">
+        <div className="text-6xl">{iGuessedIt ? '🏆' : '🎉'}</div>
+        <div className="text-xs font-extrabold tracking-widest text-amber-300 uppercase">
+          {iGuessedIt ? '¡ADIVINASTE!' : '¡Ronda adivinada!'}
         </div>
-        <div className="mt-2 flex items-center justify-center gap-2 text-lg font-bold text-white">
-          <span className="text-2xl">{drawer?.icon}</span>
-          <span>Dibuja {drawer?.name}</span>
+        <h2 className="font-display text-3xl font-black text-white">
+          {session.prompt?.prompt}
+        </h2>
+        {guesser && (
+          <p className="text-base font-bold text-emerald-300">
+            {guesser.icon} {guesser.name} acertó (+{session.prompt?.points ?? 0} pts)
+          </p>
+        )}
+        <p className="text-xs text-slate-400">
+          Mirá la TV para el siguiente dibujo o volver a la Ruleta.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4 pb-6">
+      {/* Compact Header: Drawer + Synced Clock */}
+      <div className="party-card flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-sm font-bold text-white">
+            <span className="text-xl">{drawer?.icon}</span>
+            <span className="truncate">Dibuja {drawer?.name}</span>
+          </div>
+          {session.prompt && (
+            <span
+              className={`mt-1 inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${
+                DIFF_LABELS[session.prompt.difficulty].style
+              }`}
+            >
+              {DIFF_LABELS[session.prompt.difficulty].label}
+            </span>
+          )}
         </div>
 
         <div
-          className={`my-4 font-display text-6xl font-black tabular-nums ${
+          className={`shrink-0 font-display text-4xl font-black tabular-nums ${
             session.secondsLeft <= 10 ? 'text-amber-300' : 'text-white'
           }`}
         >
           {String(Math.floor(session.secondsLeft / 60)).padStart(2, '0')}:
           {String(session.secondsLeft % 60).padStart(2, '0')}
         </div>
-
-        {session.prompt && (
-          <span
-            className={`inline-block rounded-full border px-3 py-1 text-xs font-extrabold ${
-              DIFF_LABELS[session.prompt.difficulty].style
-            }`}
-          >
-            {DIFF_LABELS[session.prompt.difficulty].label}
-          </span>
-        )}
       </div>
 
-      <div className="party-card rounded-3xl p-5">
-        <div className="text-center text-xs font-extrabold tracking-wider text-slate-300 uppercase">
-          ¡Mandá reacciones a la TV! ({player.icon})
+      {/* Multiple-Choice Guessing Options */}
+      <div className="party-card rounded-3xl p-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-extrabold tracking-wider text-cyan-300 uppercase">
+            ¿Qué está dibujando? Tocá tu respuesta
+          </span>
+          {isCoolingDown && (
+            <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-xs font-extrabold text-rose-300">
+              Esperá {cooldownLeft}s...
+            </span>
+          )}
         </div>
-        <div className="mt-3 grid grid-cols-3 gap-2.5">
+
+        <div className="mt-3 grid grid-cols-1 gap-2">
+          {(session.guessOptions ?? []).map((opt) => {
+            const alreadyWrong = myWrongIds.includes(opt.id)
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={alreadyWrong || isCoolingDown || session.secondsLeft === 0}
+                onClick={() =>
+                  socket.emit('pictionary:guess-option', {
+                    optionId: opt.id,
+                    playerId: player.id,
+                  })
+                }
+                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl border px-4 py-3.5 text-left transition active:scale-[0.98] ${
+                  alreadyWrong
+                    ? 'border-rose-500/30 bg-rose-500/10 text-rose-300/55 line-through'
+                    : isCoolingDown
+                      ? 'border-white/10 bg-[#0F1832]/60 text-slate-400 opacity-60'
+                      : 'border-cyan-400/30 bg-[#0F1832] text-white shadow-md hover:border-cyan-300'
+                }`}
+              >
+                <span className="font-display text-base font-extrabold leading-snug">
+                  {opt.prompt}
+                </span>
+                {alreadyWrong && <span className="text-sm font-black text-rose-400">✕</span>}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Quick Reactions to TV */}
+      <div className="party-card rounded-2xl p-3.5">
+        <div className="text-center text-[11px] font-extrabold tracking-wider text-slate-400 uppercase">
+          Reacciones en vivo en la TV ({player.icon})
+        </div>
+        <div className="mt-2 grid grid-cols-6 gap-1.5">
           {REACTIONS.map((emoji) => (
             <button
               key={emoji}
               type="button"
-              onClick={() => sendReaction(emoji)}
-              className={`flex h-16 cursor-pointer items-center justify-center rounded-2xl border border-white/15 bg-[#0F1832] text-3xl transition active:scale-90 ${
+              onClick={() => onSendReaction(emoji)}
+              className={`flex h-12 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-[#0F1832] text-2xl transition active:scale-90 ${
                 reactionPulse === emoji ? 'border-cyan-300 bg-cyan-400/20' : ''
               }`}
             >

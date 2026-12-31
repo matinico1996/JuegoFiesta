@@ -99,11 +99,22 @@ export interface DrawStroke {
   points: StrokePoint[]
 }
 
+export interface PictionaryGuessOption {
+  id: string
+  prompt: string
+  category: string
+}
+
 export interface PictionarySession {
   phase: 'select' | 'drawing' | 'awarded'
   drawerId: string
   options: PictionaryPrompt[] // [facil, medio, dificil]
   prompt: PictionaryPrompt | null
+  /** 6 shuffled multiple-choice options shown on non-drawers' phones */
+  guessOptions: PictionaryGuessOption[]
+  wrongGuessIdsByPlayer: Record<string, string[]>
+  guessCooldownByPlayer: Record<string, number>
+  guessedByPlayerId: string | null
   duration: number
   secondsLeft: number
   timerRunning: boolean
@@ -148,6 +159,8 @@ export interface ImpostorSession {
   phase: 'config' | 'roles' | 'clues' | 'debate' | 'voting' | 'reveal' | 'summary'
   impostorCount: 1 | 2
   showCategoryHint: boolean
+  /** When true, impostors only see their similar word (Undercover style) without being told they are the impostor */
+  blindImpostorMode: boolean
   selectedCategory: 'Aleatoria' | ImpostorCategory
   secretWord: ImpostorWord | null
   impostorIds: string[]

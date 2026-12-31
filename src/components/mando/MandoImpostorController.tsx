@@ -37,6 +37,11 @@ export function MandoImpostorController({ state, player }: MandoImpostorControll
 
   const getPlayer = (id: string) => state.players.find((p) => p.id === id)
 
+  const mySecretWord = isImpostor
+    ? session.secretWord?.impostorWord
+    : session.secretWord?.word
+  const showImpostorAlert = isImpostor && !session.blindImpostorMode
+
   // Reusable anti-spy hold-to-reveal role card
   const renderSecretRoleCard = (compact = false) => (
     <button
@@ -51,54 +56,65 @@ export function MandoImpostorController({ state, player }: MandoImpostorControll
       }}
       onKeyUp={() => setPeeking(false)}
       className={`flex w-full cursor-pointer flex-col items-center justify-center rounded-3xl border-2 px-5 text-center transition select-none ${
-        compact ? 'min-h-[115px] py-4' : 'min-h-[230px] py-7'
+        compact ? 'min-h-[115px] py-4' : 'min-h-[235px] py-7'
       } ${
         peeking
-          ? isImpostor
+          ? showImpostorAlert
             ? 'border-red-400 bg-gradient-to-b from-red-600/35 to-[#160912] shadow-[0_0_45px_rgba(239,68,68,0.45)]'
             : 'border-emerald-400 bg-gradient-to-b from-emerald-500/20 to-[#0B162C] shadow-[0_0_40px_rgba(16,232,154,0.25)]'
           : 'border-dashed border-amber-400/50 bg-[#080E1E]'
       }`}
     >
       {peeking ? (
-        isImpostor ? (
+        showImpostorAlert ? (
           <>
-            <span className={compact ? 'text-3xl' : 'text-5xl'}>🕵️</span>
+            <span className={compact ? 'text-2xl' : 'text-4xl'}>🕵️</span>
             <span
-              className={`mt-2 font-display font-black tracking-wide text-red-400 ${
-                compact ? 'text-2xl' : 'text-4xl'
+              className={`mt-1.5 font-display font-black tracking-wide text-red-400 ${
+                compact ? 'text-xl' : 'text-3xl'
               }`}
             >
               ¡SOS EL IMPOSTOR!
             </span>
-            {session.showCategoryHint && session.secretWord ? (
-              <span className="mt-2 rounded-full border border-amber-400/40 bg-amber-400/15 px-3.5 py-1 text-xs font-extrabold text-amber-200">
-                Pista de categoría: {session.secretWord.category}
-              </span>
-            ) : (
-              <span className="mt-2 text-xs font-bold text-slate-400">
-                Sin pista de categoría
+            <span className="mt-2 text-[11px] font-extrabold tracking-wider text-amber-300 uppercase">
+              Tu palabra parecida:
+            </span>
+            <span
+              className={`mt-0.5 font-display font-black text-white ${
+                compact ? 'text-2xl' : 'text-4xl'
+              }`}
+            >
+              {mySecretWord}
+            </span>
+            {session.showCategoryHint && session.secretWord && (
+              <span className="mt-2 rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-0.5 text-xs font-extrabold text-amber-200">
+                Categoría: {session.secretWord.category}
               </span>
             )}
-            <span className="mt-2 text-sm font-semibold text-red-200">
-              Escuchá las pistas y disimulá
-            </span>
+            {!compact && (
+              <span className="mt-2 text-xs font-semibold text-red-200">
+                Los inocentes tienen una palabra similar. ¡Escuchá sus pistas y disimulá!
+              </span>
+            )}
           </>
         ) : (
           <>
             <span className="rounded-full border border-emerald-400/40 bg-emerald-400/15 px-3 py-0.5 text-xs font-extrabold text-emerald-300 uppercase">
-              Inocente · {session.secretWord?.category}
+              {session.blindImpostorMode ? 'Tu palabra secreta' : 'Inocente'}
+              {session.showCategoryHint && session.secretWord
+                ? ` · ${session.secretWord.category}`
+                : ''}
             </span>
             <span
               className={`mt-3 font-display font-black text-white ${
                 compact ? 'text-3xl' : 'text-5xl'
               }`}
             >
-              {session.secretWord?.word}
+              {mySecretWord}
             </span>
             {!compact && (
-              <span className="mt-2 text-xs font-semibold text-slate-300">
-                Pensá una pista de 1 palabra sin regalarla al impostor
+              <span className="mt-2.5 text-xs font-semibold text-slate-300">
+                Decí palabras sueltas asociadas sin regalarla, y prestá atención a quién suena distinto.
               </span>
             )}
           </>
@@ -112,8 +128,8 @@ export function MandoImpostorController({ state, player }: MandoImpostorControll
             }`}
           >
             {compact
-              ? 'Mantener presionado para recordar tu rol'
-              : 'Mantener presionado para ver tu rol'}
+              ? 'Mantener presionado para recordar tu palabra'
+              : 'Mantener presionado para ver tu palabra'}
           </span>
           <span className="mt-1 text-xs text-slate-400">
             Se oculta automáticamente al soltar para evitar espías
@@ -375,10 +391,18 @@ export function MandoImpostorController({ state, player }: MandoImpostorControll
         <span>Fin de la ronda · El Impostor</span>
       </div>
 
-      <div className="rounded-2xl border border-amber-300/35 bg-[#080E1E] p-4">
-        <div className="text-[11px] font-bold text-slate-400 uppercase">Palabra secreta</div>
-        <div className="mt-1 font-display text-3xl font-black text-amber-300">
-          {session.secretWord?.word}
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="rounded-2xl border border-emerald-400/35 bg-[#080E1E] p-3.5">
+          <div className="text-[10px] font-bold text-emerald-300 uppercase">Inocentes</div>
+          <div className="mt-1 font-display text-xl font-black text-white">
+            {session.secretWord?.word}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-red-400/40 bg-red-950/35 p-3.5">
+          <div className="text-[10px] font-bold text-red-300 uppercase">Impostor</div>
+          <div className="mt-1 font-display text-xl font-black text-red-200">
+            {session.secretWord?.impostorWord}
+          </div>
         </div>
       </div>
 

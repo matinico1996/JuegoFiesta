@@ -74,7 +74,13 @@ export function ImpostorGame({ state }: ImpostorGameProps) {
             </div>
           </div>
 
-          <div className="mt-6 grid gap-5 sm:grid-cols-2">
+          <p className="mt-3 rounded-2xl border border-amber-400/25 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+            <strong>Palabras similares:</strong> los inocentes reciben una palabra (ej.{' '}
+            <em>Computadora</em>) y los impostores reciben otra parecida (ej. <em>Teclado</em>).
+            ¡Digan palabras sueltas asociadas para descubrir quién tiene la palabra distinta!
+          </p>
+
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
             {/* Impostor Count */}
             <div className="rounded-2xl border border-white/10 bg-[#0A1124]/80 p-5">
               <div className="text-xs font-extrabold tracking-wider text-slate-400 uppercase">
@@ -103,37 +109,41 @@ export function ImpostorGame({ state }: ImpostorGameProps) {
               </div>
             </div>
 
-            {/* Category Hint Switch */}
-            <div className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0A1124]/80 p-5">
+            {/* Blind Impostor Switch + Category Hint */}
+            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-[#0A1124]/80 p-5">
               <div>
                 <div className="text-xs font-extrabold tracking-wider text-slate-400 uppercase">
-                  Pista para Impostores
+                  Modo de los Impostores
                 </div>
-                <p className="mt-1 text-sm text-slate-300">
-                  Mostrar la <strong>categoría</strong> de la palabra secreta a los impostores para ayudarlos a disimular.
+                <p className="mt-1 text-xs text-slate-300">
+                  En <strong>Modo Encubierto</strong>, nadie sabe si es impostor: todos solo ven su palabra.
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={session.showCategoryHint}
+                aria-checked={session.blindImpostorMode}
                 onClick={() =>
                   socket.emit('impostor:config', {
-                    showCategoryHint: !session.showCategoryHint,
+                    blindImpostorMode: !session.blindImpostorMode,
                   })
                 }
-                className={`mt-4 flex cursor-pointer items-center justify-between rounded-xl border px-4 py-3 font-display text-base font-extrabold transition ${
-                  session.showCategoryHint
+                className={`flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 font-display text-sm font-extrabold transition ${
+                  session.blindImpostorMode
                     ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
-                    : 'border-white/15 bg-white/5 text-slate-400'
+                    : 'border-red-400/45 bg-red-500/15 text-red-200'
                 }`}
               >
                 <span>
-                  {session.showCategoryHint ? 'Categoría visible: ACTIVADA' : 'Sin pista de categoría'}
+                  {session.blindImpostorMode
+                    ? 'Encubierto: NO saben que son impostor'
+                    : 'Avisado: ven "¡SOS IMPOSTOR!" + palabra'}
                 </span>
                 <span
-                  className={`flex h-6 w-11 items-center rounded-full p-0.5 transition ${
-                    session.showCategoryHint ? 'bg-emerald-400 justify-end' : 'bg-slate-600 justify-start'
+                  className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
+                    session.blindImpostorMode
+                      ? 'justify-end bg-emerald-400'
+                      : 'justify-start bg-red-400'
                   }`}
                 >
                   <span className="h-5 w-5 rounded-full bg-slate-950 shadow" />
@@ -778,13 +788,22 @@ export function ImpostorGame({ state }: ImpostorGameProps) {
           <span>Fin de la Ronda · El Impostor</span>
         </div>
 
-        <div className="mt-5 grid gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-amber-300/40 bg-[#080E1E] p-5">
-            <div className="text-xs font-extrabold tracking-widest text-amber-300 uppercase">
-              La Palabra Secreta ({session.secretWord?.category})
+        <div className="mt-5 grid gap-4 md:grid-cols-3">
+          <div className="rounded-2xl border border-emerald-400/45 bg-[#080E1E] p-5">
+            <div className="text-xs font-extrabold tracking-widest text-emerald-300 uppercase">
+              Palabra de Inocentes ({session.secretWord?.category})
             </div>
-            <div className="mt-2 font-display text-4xl font-black text-white sm:text-5xl">
+            <div className="mt-2 font-display text-3xl font-black text-white sm:text-4xl">
               {session.secretWord?.word}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-amber-400/45 bg-[#080E1E] p-5">
+            <div className="text-xs font-extrabold tracking-widest text-amber-300 uppercase">
+              Palabra del Impostor
+            </div>
+            <div className="mt-2 font-display text-3xl font-black text-amber-200 sm:text-4xl">
+              {session.secretWord?.impostorWord}
             </div>
           </div>
 
@@ -793,11 +812,11 @@ export function ImpostorGame({ state }: ImpostorGameProps) {
               <ShieldAlert className="h-4 w-4" />
               <span>{impostors.length === 1 ? 'El Impostor era' : 'Los Impostores eran'}</span>
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
               {impostors.map((imp) => (
                 <div
                   key={imp.id}
-                  className="flex items-center gap-2 rounded-2xl border border-red-400/60 bg-red-600/25 px-4 py-2 font-display text-2xl font-black text-white"
+                  className="flex items-center gap-1.5 rounded-2xl border border-red-400/60 bg-red-600/25 px-3.5 py-1.5 font-display text-xl font-black text-white"
                 >
                   <span>{imp.icon}</span>
                   <span>{imp.name}</span>
