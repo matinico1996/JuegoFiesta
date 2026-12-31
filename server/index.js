@@ -113,6 +113,7 @@ function createInitialState() {
       impostor: [],
       preguntados: [],
     },
+    usedPreguntadosCategories: [],
     lastImpostorIds: [],
     muted: false,
     roundsPlayed: 0,
@@ -149,6 +150,9 @@ function loadPersistedState() {
       ...parsed,
       players,
       usedIds: { ...base.usedIds, ...(parsed.usedIds || {}) },
+      usedPreguntadosCategories: Array.isArray(parsed.usedPreguntadosCategories)
+        ? parsed.usedPreguntadosCategories.filter((c) => PREGUNTADOS_CATEGORIES.includes(c))
+        : [],
       lastImpostorIds: Array.isArray(parsed.lastImpostorIds) ? parsed.lastImpostorIds : [],
       roulette: {
         ...base.roulette,
@@ -906,6 +910,7 @@ io.on('connection', (socket) => {
       impostor: [],
       preguntados: [],
     }
+    state.usedPreguntadosCategories = []
     state.lastImpostorIds = []
     state.roulette = {
       spinning: false,
@@ -1966,14 +1971,31 @@ io.on('connection', (socket) => {
     }
   })
 
-  socket.on('preguntados:pick-category', ({ category, random } = {}) => {
+  socket.on('preguntados:pick-category', () => {
     const preg = state.session?.preguntados
     if (!preg) return
 
+    if (!Array.isArray(state.usedPreguntadosCategories)) {
+      state.usedPreguntadosCategories = []
+    }
+
+    let availableCategories = PREGUNTADOS_CATEGORIES.filter(
+      (c) => !state.usedPreguntadosCategories.includes(c)
+    )
+
+    // Once all 4 categories have been played in this cycle, start a fresh cycle
+    // (avoiding an immediate back-to-back repeat of the very last category drawn)
+    if (availableCategories.length === 0) {
+      const lastDrawn =
+        state.usedPreguntadosCategories[state.usedPreguntadosCategories.length - 1]
+      state.usedPreguntadosCategories = []
+      availableCategories = PREGUNTADOS_CATEGORIES.filter((c) => c !== lastDrawn)
+    }
+
     const chosenCategory =
-      !random && PREGUNTADOS_CATEGORIES.includes(category)
-        ? category
-        : PREGUNTADOS_CATEGORIES[Math.floor(Math.random() * PREGUNTADOS_CATEGORIES.length)]
+      availableCategories[Math.floor(Math.random() * availableCategories.length)]
+
+    state.usedPreguntadosCategories.push(chosenCategory)
 
     const used = new Set(state.usedIds.preguntados || [])
     const inCategory = PREGUNTADOS_QUESTIONS.filter((q) => q.category === chosenCategory)

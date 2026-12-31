@@ -238,6 +238,7 @@ export interface TournamentState {
   teams: Team[]
   currentTurnIndex: number
   usedIds: UsedContentIds
+  usedPreguntadosCategories: PreguntadosCategory[]
   lastImpostorIds: string[]
   muted: boolean
   roundsPlayed: number

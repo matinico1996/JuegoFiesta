@@ -47,8 +47,12 @@ export function MandoPreguntadosController({ state, player }: MandoPreguntadosCo
   const getCategoryMeta = (cat: PreguntadosCategory | null) =>
     PREGUNTADOS_CATEGORIES.find((c) => c.id === cat) ?? PREGUNTADOS_CATEGORIES[0]
 
+  const usedCategories = state.usedPreguntadosCategories || []
+  const usedCatSet = new Set(usedCategories)
+  const remainingCount = PREGUNTADOS_CATEGORIES.filter((c) => !usedCatSet.has(c.id)).length
+
   // =========================================================================
-  // PHASE 1: CATEGORY SELECTION
+  // PHASE 1: RANDOM NON-REPEATING CATEGORY DRAW
   // =========================================================================
   if (session.phase === 'category') {
     if (isMyTurn) {
@@ -57,41 +61,60 @@ export function MandoPreguntadosController({ state, player }: MandoPreguntadosCo
           <div className="rounded-2xl border border-blue-400/45 bg-blue-500/15 px-4 py-3 text-center">
             <div className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-widest text-blue-300 uppercase">
               <Brain className="h-4 w-4" />
-              <span>Preguntados · ¡Elegí categoría!</span>
+              <span>Preguntados · ¡Te toca sortear!</span>
             </div>
             <p className="mt-1 text-xs text-slate-200">
-              Todos van a responder al mismo tiempo desde sus celulares.
+              {remainingCount > 0
+                ? `Quedan ${remainingCount} de 4 categorías sin repetir en esta vuelta.`
+                : '¡Salieron las 4! Al sortear arranca una vuelta nueva.'}
             </p>
           </div>
 
           <button
             type="button"
-            onClick={() => socket.emit('preguntados:pick-category', { random: true })}
-            className="flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-blue-400 via-indigo-400 to-amber-300 py-4 font-display text-xl font-black text-slate-950 shadow-xl active:scale-95"
+            onClick={() => socket.emit('preguntados:pick-category')}
+            className="flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-blue-400 via-indigo-400 to-amber-300 py-5 font-display text-xl font-black text-slate-950 shadow-xl active:scale-95"
           >
             <Dices className="h-6 w-6" />
-            <span>¡CATEGORÍA AL AZAR!</span>
+            <span>¡SORTEAR CATEGORÍA AL AZAR!</span>
           </button>
 
-          <div className="grid grid-cols-1 gap-2.5">
-            {PREGUNTADOS_CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() =>
-                  socket.emit('preguntados:pick-category', { category: cat.id, random: false })
-                }
-                className="flex cursor-pointer items-center gap-3.5 rounded-2xl border border-white/15 bg-[#0F1832] p-4 text-left shadow-md active:scale-95"
-              >
-                <span
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-2xl"
-                  style={{ backgroundColor: `${cat.color}25`, border: `1px solid ${cat.color}55` }}
+          <div className="grid grid-cols-1 gap-2">
+            {PREGUNTADOS_CATEGORIES.map((cat) => {
+              const alreadyPlayed = usedCatSet.has(cat.id)
+              return (
+                <div
+                  key={cat.id}
+                  className={`flex items-center gap-3 rounded-2xl border p-3.5 ${
+                    alreadyPlayed
+                      ? 'border-white/5 bg-white/[0.02] opacity-45'
+                      : 'border-white/15 bg-[#0F1832]'
+                  }`}
                 >
-                  {cat.emoji}
-                </span>
-                <span className="font-display text-lg font-black text-white">{cat.id}</span>
-              </button>
-            ))}
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl"
+                    style={{
+                      backgroundColor: `${cat.color}25`,
+                      border: `1px solid ${cat.color}55`,
+                    }}
+                  >
+                    {cat.emoji}
+                  </span>
+                  <span className="min-w-0 flex-1 font-display text-base font-black text-white">
+                    {cat.id}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                      alreadyPlayed
+                        ? 'bg-white/10 text-slate-400'
+                        : 'bg-emerald-500/20 text-emerald-300'
+                    }`}
+                  >
+                    {alreadyPlayed ? 'Ya salió ✓' : 'En sorteo'}
+                  </span>
+                </div>
+              )
+            })}
           </div>
         </div>
       )
@@ -114,21 +137,28 @@ export function MandoPreguntadosController({ state, player }: MandoPreguntadosCo
               <strong>
                 {activeTurnPlayer.icon} {activeTurnPlayer.name}
               </strong>{' '}
-              (o la TV) está eligiendo la categoría.
+              (o la TV) está sorteando la categoría al azar sin repetir.
             </>
           ) : (
-            'Eligiendo categoría en la TV...'
+            'Sorteando categoría al azar en la TV...'
           )}
         </p>
         <div className="flex flex-wrap justify-center gap-1.5 pt-1">
-          {PREGUNTADOS_CATEGORIES.map((cat) => (
-            <span
-              key={cat.id}
-              className={`rounded-full border px-2.5 py-1 text-xs font-bold ${cat.badge}`}
-            >
-              {cat.emoji} {cat.shortName}
-            </span>
-          ))}
+          {PREGUNTADOS_CATEGORIES.map((cat) => {
+            const alreadyPlayed = usedCatSet.has(cat.id)
+            return (
+              <span
+                key={cat.id}
+                className={`rounded-full border px-2.5 py-1 text-xs font-bold ${
+                  alreadyPlayed
+                    ? 'border-white/10 bg-white/5 text-slate-500 line-through'
+                    : cat.badge
+                }`}
+              >
+                {cat.emoji} {cat.shortName}
+              </span>
+            )
+          })}
         </div>
         <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200">
           ⚡ +20 pts al más rápido en acertar · +15 pts por respuesta correcta

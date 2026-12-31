@@ -59,13 +59,18 @@ export function PreguntadosGame({ state }: PreguntadosGameProps) {
   )
   const usedIds = state.usedIds.preguntados || []
   const usedSet = new Set(usedIds)
+  const usedCategories = state.usedPreguntadosCategories || []
+  const usedCatSet = new Set(usedCategories)
+  const remainingCategoriesCount = PREGUNTADOS_CATEGORIES.filter(
+    (c) => !usedCatSet.has(c.id)
+  ).length
 
   const getPlayer = (id: string) => state.players.find((p) => p.id === id)
   const getCategoryMeta = (cat: PreguntadosCategory | null) =>
     PREGUNTADOS_CATEGORIES.find((c) => c.id === cat) ?? PREGUNTADOS_CATEGORIES[0]
 
   // =========================================================================
-  // PHASE 1: CATEGORY SELECTION (4 CATEGORIES + RANDOM)
+  // PHASE 1: RANDOM NON-REPEATING CATEGORY DRAW
   // =========================================================================
   if (session.phase === 'category') {
     return (
@@ -108,29 +113,38 @@ export function PreguntadosGame({ state }: PreguntadosGameProps) {
           </div>
 
           <p className="mt-4 text-base text-slate-300">
-            Todos los celulares responden la misma pregunta a la vez (<strong>A, B, C o D</strong>).
-            Quien acierta suma <strong className="text-emerald-300">+15 pts</strong> y el más rápido
-            en acertar se lleva <strong className="text-amber-300">⚡ +20 pts</strong>.
+            La categoría sale <strong className="text-white">al azar y sin repetirse</strong> hasta
+            que salgan las 4. Todos responden a la vez desde el celu:{' '}
+            <strong className="text-emerald-300">+15 pts</strong> por acierto y{' '}
+            <strong className="text-amber-300">⚡ +20 pts</strong> al más rápido.
             {activeTurnPlayer && (
               <>
                 {' '}
-                Turno de elegir:{' '}
+                Turno de sortear:{' '}
                 <strong className="text-white">
                   {activeTurnPlayer.icon} {activeTurnPlayer.name}
                 </strong>{' '}
-                (también puede elegir desde su celu).
+                (o desde la TV).
               </>
             )}
           </p>
 
-          <div className="mt-6">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-400/30 bg-blue-500/10 px-4 py-2.5 text-sm font-bold text-blue-100">
+            <span>
+              {remainingCategoriesCount > 0
+                ? `Categorías pendientes en esta vuelta: ${remainingCategoriesCount} de 4 (sin repetir)`
+                : '¡Ya salieron las 4 categorías! Al sortear arranca una vuelta nueva sin repetir la última.'}
+            </span>
+          </div>
+
+          <div className="mt-5">
             <button
               type="button"
-              onClick={() => socket.emit('preguntados:pick-category', { random: true })}
-              className="flex w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-blue-500 via-indigo-500 to-amber-400 px-6 py-4 font-display text-2xl font-black text-slate-950 shadow-xl shadow-blue-500/20 transition hover:brightness-110 active:scale-[0.99]"
+              onClick={() => socket.emit('preguntados:pick-category')}
+              className="flex w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-blue-500 via-indigo-500 to-amber-400 px-6 py-5 font-display text-2xl font-black text-slate-950 shadow-xl shadow-blue-500/25 transition hover:brightness-110 active:scale-[0.99]"
             >
               <Dices className="h-7 w-7" />
-              <span>¡ELEGIR CATEGORÍA AL AZAR!</span>
+              <span>¡SORTEAR CATEGORÍA AL AZAR!</span>
             </button>
           </div>
 
@@ -140,35 +154,50 @@ export function PreguntadosGame({ state }: PreguntadosGameProps) {
               const remaining = PREGUNTADOS_QUESTIONS.filter(
                 (q) => q.category === cat.id && !usedSet.has(q.id)
               ).length
+              const alreadyPlayed = usedCatSet.has(cat.id)
 
               return (
-                <button
+                <div
                   key={cat.id}
-                  type="button"
-                  onClick={() =>
-                    socket.emit('preguntados:pick-category', { category: cat.id, random: false })
+                  className={`flex items-center gap-4 rounded-3xl border p-5 transition ${
+                    alreadyPlayed
+                      ? 'border-white/5 bg-white/[0.02] opacity-45'
+                      : 'border-white/20 bg-white/[0.05]'
+                  }`}
+                  style={
+                    alreadyPlayed
+                      ? undefined
+                      : {
+                          boxShadow: `inset 0 0 0 1px ${cat.color}30`,
+                        }
                   }
-                  className="group flex cursor-pointer items-center gap-4 rounded-3xl border border-white/15 bg-white/[0.04] p-5 text-left transition hover:-translate-y-0.5 hover:border-white/35 hover:bg-white/[0.08] active:scale-[0.99]"
-                  style={{
-                    boxShadow: `inset 0 0 0 1px ${cat.color}25`,
-                  }}
                 >
                   <div
                     className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-4xl shadow-inner"
-                    style={{ backgroundColor: `${cat.color}22`, border: `1px solid ${cat.color}55` }}
+                    style={{
+                      backgroundColor: `${cat.color}22`,
+                      border: `1px solid ${cat.color}55`,
+                    }}
                   >
                     {cat.emoji}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="font-display text-2xl font-black text-white">{cat.id}</div>
-                    <div className="mt-1 flex items-center gap-2 text-xs font-bold text-slate-400">
-                      <span>
-                        {remaining} de {totalInCat} preguntas disponibles
-                      </span>
+                    <div className="mt-1 text-xs font-bold text-slate-400">
+                      {remaining} de {totalInCat} preguntas disponibles
                     </div>
                   </div>
-                  <ArrowRight className="h-6 w-6 shrink-0 text-slate-400 transition group-hover:translate-x-1 group-hover:text-white" />
-                </button>
+                  {alreadyPlayed ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-extrabold text-slate-300">
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Ya salió</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-3 py-1 text-xs font-extrabold text-emerald-300">
+                      <span>En sorteo</span>
+                    </span>
+                  )}
+                </div>
               )
             })}
           </div>
