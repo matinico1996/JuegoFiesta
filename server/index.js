@@ -86,16 +86,29 @@ function buildBalancedTeams(players, teamCount, existingTeams = [], doShuffle = 
   return teams
 }
 
+const EXTRA_LIBRE_PLAYER_NAME = 'Jugador 12'
+
 function createInitialState() {
   const icons = shuffle(ICON_POOL)
-  const players = FIXED_PLAYERS.map((name, idx) => ({
+  const regularPlayers = FIXED_PLAYERS.map((name, idx) => ({
     id: `p-${idx + 1}`,
     name,
     icon: icons[idx % icons.length],
     score: 0,
     claimed: false,
     online: false,
+    libreOnly: false,
   }))
+  const extraPlayer = {
+    id: `p-${FIXED_PLAYERS.length + 1}`,
+    name: EXTRA_LIBRE_PLAYER_NAME,
+    icon: icons[FIXED_PLAYERS.length % icons.length],
+    score: 0,
+    claimed: false,
+    online: false,
+    libreOnly: true,
+  }
+  const players = [...regularPlayers, extraPlayer]
 
   return {
     screen: 'setup',
@@ -104,7 +117,7 @@ function createInitialState() {
     teamSetupMode: 'auto',
     teamCount: 2,
     players,
-    teams: buildBalancedTeams(players, 2),
+    teams: buildBalancedTeams(regularPlayers, 2),
     currentTurnIndex: 0,
     usedIds: {
       cienArgentinos: [],
@@ -136,16 +149,27 @@ function loadPersistedState() {
     if (!fs.existsSync(STATE_FILE)) return createInitialState()
     const raw = fs.readFileSync(STATE_FILE, 'utf8')
     const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed.players) || parsed.players.length !== FIXED_PLAYERS.length) {
+    const validLengths = [FIXED_PLAYERS.length, FIXED_PLAYERS.length + 1]
+    if (!Array.isArray(parsed.players) || !validLengths.includes(parsed.players.length)) {
       return createInitialState()
     }
     const base = createInitialState()
-    // Preserve claimed status & icons, reset live socket online status on server boot
-    const players = parsed.players.map((p, idx) => ({
-      ...base.players[idx],
-      ...p,
-      online: false,
-    }))
+    // Preserve claimed status, custom names & icons; migrate old 11-player files by adding p-12
+    const usedIcons = new Set(parsed.players.map((p) => p.icon).filter(Boolean))
+    const players = base.players.map((basePlayer, idx) => {
+      const saved = parsed.players[idx]
+      if (!saved) {
+        const freeIcon = ICON_POOL.find((ic) => !usedIcons.has(ic)) || basePlayer.icon
+        usedIcons.add(freeIcon)
+        return { ...basePlayer, icon: freeIcon }
+      }
+      return {
+        ...basePlayer,
+        ...saved,
+        libreOnly: idx >= FIXED_PLAYERS.length,
+        online: false,
+      }
+    })
     return {
       ...base,
       ...parsed,
@@ -188,6 +212,13 @@ function loadPersistedState() {
 let state = loadPersistedState()
 let saveTimer = null
 
+function getEligiblePlayers(mode = state.mode, teamSetupMode = state.teamSetupMode) {
+  if (mode === 'teams' && teamSetupMode === 'libre') {
+    return state.players
+  }
+  return state.players.filter((p) => !p.libreOnly)
+}
+
 function persistState(immediate = false) {
   const write = () => {
     try {
@@ -222,7 +253,8 @@ function getActiveTurnPlayerId() {
       return team.playerIds[team.currentPlayerIndex % team.playerIds.length]
     }
   }
-  const player = state.players[state.currentTurnIndex % Math.max(1, state.players.length)]
+  const eligible = getEligiblePlayers()
+  const player = eligible[state.currentTurnIndex % Math.max(1, eligible.length)]
   return player ? player.id : state.players[0].id
 }
 
@@ -233,18 +265,20 @@ function getRivalTurnPlayerId() {
       return rivalTeam.playerIds[rivalTeam.currentPlayerIndex % rivalTeam.playerIds.length]
     }
   }
-  const nextIdx = (state.currentTurnIndex + 1) % Math.max(1, state.players.length)
-  return state.players[nextIdx]?.id || state.players[0].id
+  const eligible = getEligiblePlayers()
+  const nextIdx = (state.currentTurnIndex + 1) % Math.max(1, eligible.length)
+  return eligible[nextIdx]?.id || state.players[0].id
 }
 
 function pickConductorId(excludeIds) {
   const excluded = new Set(excludeIds)
+  const pool = getEligiblePlayers()
   // Prefer an online claimed player who isn't one of the two Face-off challengers
-  const onlineCandidate = state.players.find((p) => !excluded.has(p.id) && p.online)
+  const onlineCandidate = pool.find((p) => !excluded.has(p.id) && p.online)
   if (onlineCandidate) return onlineCandidate.id
-  const claimedCandidate = state.players.find((p) => !excluded.has(p.id) && p.claimed)
+  const claimedCandidate = pool.find((p) => !excluded.has(p.id) && p.claimed)
   if (claimedCandidate) return claimedCandidate.id
-  const anyOther = state.players.find((p) => !excluded.has(p.id))
+  const anyOther = pool.find((p) => !excluded.has(p.id))
   return anyOther ? anyOther.id : state.players[0].id
 }
 
@@ -550,7 +584,8 @@ function awardPointsAndAdvance(targetId, points, returnToHub) {
       }
       return p
     })
-    state.currentTurnIndex = (state.currentTurnIndex + 1) % Math.max(1, state.players.length)
+    state.currentTurnIndex =
+      (state.currentTurnIndex + 1) % Math.max(1, getEligiblePlayers().length)
   }
 
   state.roundsPlayed += 1
@@ -653,7 +688,8 @@ function advancePreguntadosTurn() {
     )
     state.currentTurnIndex = (state.currentTurnIndex + 1) % state.teams.length
   } else {
-    state.currentTurnIndex = (state.currentTurnIndex + 1) % Math.max(1, state.players.length)
+    state.currentTurnIndex =
+      (state.currentTurnIndex + 1) % Math.max(1, getEligiblePlayers().length)
   }
 
   preg.turnAdvanced = true
@@ -849,6 +885,12 @@ io.on('connection', (socket) => {
       return
     }
 
+    const isLibre = state.mode === 'teams' && state.teamSetupMode === 'libre'
+    if (player.libreOnly && !isLibre && !reconnect) {
+      ack?.({ ok: false, error: 'El jugador #12 solo está disponible en modo Equipo vs Equipo Libre.' })
+      return
+    }
+
     const existingSocketId = playerIdToSocketId.get(playerId)
     const existingSocketAlive = existingSocketId && io.sockets.sockets.has(existingSocketId)
 
@@ -963,12 +1005,19 @@ io.on('connection', (socket) => {
     if (patch.teamSetupMode === 'auto' || patch.teamSetupMode === 'libre') {
       state.teamSetupMode = patch.teamSetupMode
     }
+    const eligible = getEligiblePlayers()
     if (patch.teamCount === 2 || patch.teamCount === 3) {
       state.teamCount = patch.teamCount
-      state.teams = buildBalancedTeams(state.players, state.teamCount, state.teams, false)
+      state.teams = buildBalancedTeams(eligible, state.teamCount, state.teams, false)
     }
     if (Array.isArray(patch.teams)) {
-      state.teams = patch.teams
+      const allowedIds = new Set(eligible.map((p) => p.id))
+      state.teams = patch.teams.map((t) => ({
+        ...t,
+        playerIds: Array.isArray(t.playerIds)
+          ? t.playerIds.filter((id) => allowedIds.has(id))
+          : [],
+      }))
     }
     if (typeof patch.muted === 'boolean') {
       state.muted = patch.muted
@@ -980,7 +1029,7 @@ io.on('connection', (socket) => {
   })
 
   socket.on('host:shuffle-teams', () => {
-    state.teams = buildBalancedTeams(state.players, state.teamCount, state.teams, true)
+    state.teams = buildBalancedTeams(getEligiblePlayers(), state.teamCount, state.teams, true)
     emitSfx({ type: 'card-flip' })
     broadcastState(true)
   })
@@ -1015,7 +1064,7 @@ io.on('connection', (socket) => {
   })
 
   socket.on('host:select-turn', ({ index } = {}) => {
-    const count = state.mode === 'teams' ? state.teams.length : state.players.length
+    const count = state.mode === 'teams' ? state.teams.length : getEligiblePlayers().length
     if (typeof index === 'number' && count > 0) {
       state.currentTurnIndex = ((index % count) + count) % count
       broadcastState(true)
@@ -1023,7 +1072,7 @@ io.on('connection', (socket) => {
   })
 
   socket.on('host:cycle-turn', () => {
-    const count = state.mode === 'teams' ? state.teams.length : state.players.length
+    const count = state.mode === 'teams' ? state.teams.length : getEligiblePlayers().length
     if (count > 0) {
       state.currentTurnIndex = (state.currentTurnIndex + 1) % count
       broadcastState(true)
@@ -1733,12 +1782,13 @@ io.on('connection', (socket) => {
     const imp = state.session?.impostor
     if (!imp) return
 
+    const eligible = getEligiblePlayers()
     const assignedSet = new Set(state.teams.flatMap((t) => t.playerIds))
     const teamPlayers =
       state.mode === 'teams'
-        ? state.players.filter((p) => assignedSet.has(p.id))
-        : state.players
-    const activeRoster = teamPlayers.length >= 3 ? teamPlayers : state.players
+        ? eligible.filter((p) => assignedSet.has(p.id))
+        : eligible
+    const activeRoster = teamPlayers.length >= 3 ? teamPlayers : eligible
 
     const count = imp.impostorCount === 1 || activeRoster.length <= 4 ? 1 : 2
     // Prefer connected/claimed players when enough are linked; otherwise use active roster

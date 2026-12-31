@@ -60,10 +60,12 @@ export function SetupScreen({
   }, [state.customIp, networkInfo?.ip])
 
   const players = state.players
+  const regularPlayers = players.filter((p) => !p.libreOnly)
   const teams = state.teams
   const { url: mandoUrl } = resolveMandoUrl(networkInfo, state.customIp)
-  const connectedCount = players.filter((p) => p.claimed).length
   const isLibreTeams = state.mode === 'teams' && state.teamSetupMode === 'libre'
+  const eligiblePlayers = isLibreTeams ? players : regularPlayers
+  const connectedCount = eligiblePlayers.filter((p) => p.claimed).length
 
   const buildEmptyTwoTeams = (): Team[] => [
     {
@@ -162,7 +164,7 @@ export function SetupScreen({
   }
 
   const assignedIds = new Set(teams.flatMap((t) => t.playerIds))
-  const unassignedPlayers = players.filter((p) => !assignedIds.has(p.id))
+  const unassignedPlayers = eligiblePlayers.filter((p) => !assignedIds.has(p.id))
 
   const canStart =
     state.mode === 'individual' ||
@@ -178,7 +180,7 @@ export function SetupScreen({
         <div>
           <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3.5 py-1 text-xs font-bold tracking-wider text-amber-300 uppercase">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>Multijugador Local Wi-Fi · 11 Celulares + TV</span>
+            <span>Multijugador Local Wi-Fi · Celulares + TV</span>
           </div>
           <h1 className="mt-2.5 font-display text-4xl font-black text-white sm:text-5xl">
             Ruleta de Año Nuevo
@@ -208,9 +210,9 @@ export function SetupScreen({
         </button>
       </div>
 
-      {/* Main Grid: QR + 11 Connected Cards (left) & Mode/Teams Config (right) */}
+      {/* Main Grid: QR + Player Cards (left) & Mode/Teams Config (right) */}
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
-        {/* Left: Giant QR Code + 11 Fixed Player Cards */}
+        {/* Left: Giant QR Code + 11 + 1 Libre Player Cards */}
         <section className="party-card-gold flex flex-col gap-5 rounded-3xl p-5 sm:p-6 lg:col-span-6">
           {/* QR & URL Header */}
           <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
@@ -222,7 +224,7 @@ export function SetupScreen({
               <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-400/10 px-3 py-1 text-xs font-extrabold text-emerald-300">
                 <Smartphone className="h-3.5 w-3.5" />
                 <span>
-                  {connectedCount} de {players.length} celulares vinculados
+                  {connectedCount} de {eligiblePlayers.length} celulares vinculados
                 </span>
               </div>
               <h2 className="mt-2 font-display text-2xl font-black text-white">
@@ -288,15 +290,15 @@ export function SetupScreen({
             </div>
           </div>
 
-          {/* 11 Player Cards (editable names + release + reroll icons) */}
+          {/* 11 Regular + 1 Libre-Only Player Cards (editable names + release + reroll icons) */}
           <div className="border-t border-white/10 pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-lg font-extrabold text-white">
-                  Los 11 Participantes
+                  Participantes (11 + 1 en modo libre)
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Tocá el lápiz para cambiar un nombre o una tarjeta verde para liberar el celular
+                  Tocá el lápiz para editar un nombre · el #12 solo juega en Equipo vs Equipo Libre
                 </p>
               </div>
               <button
@@ -313,6 +315,7 @@ export function SetupScreen({
               {players.map((player) => {
                 const isClaimed = player.claimed
                 const isEditing = editingPlayerId === player.id
+                const isDisabledInAuto = Boolean(player.libreOnly) && !isLibreTeams
 
                 if (isEditing) {
                   return (
@@ -364,18 +367,24 @@ export function SetupScreen({
                   <div
                     key={player.id}
                     className={`group flex items-center gap-2 rounded-2xl border p-2.5 transition ${
-                      isClaimed
-                        ? 'border-emerald-400/60 bg-emerald-500/15 shadow-md shadow-emerald-500/10'
-                        : 'border-white/10 bg-[#0A1124]/75'
+                      isDisabledInAuto
+                        ? 'border-dashed border-emerald-400/30 bg-[#0A1124]/45 opacity-75'
+                        : isClaimed
+                          ? 'border-emerald-400/60 bg-emerald-500/15 shadow-md shadow-emerald-500/10'
+                          : player.libreOnly
+                            ? 'border-emerald-400/35 bg-emerald-500/5'
+                            : 'border-white/10 bg-[#0A1124]/75'
                     }`}
                   >
                     <button
                       type="button"
                       onClick={() => isClaimed && onReleasePlayer(player.id)}
                       title={
-                        isClaimed
-                          ? `Conectado — clic para liberar el celular de ${player.name}`
-                          : `Esperando a que ${player.name} escanee el QR`
+                        isDisabledInAuto
+                          ? 'Jugador #12: habilitado solo en modo Equipo vs Equipo Libre (podés editar su nombre con el lápiz)'
+                          : isClaimed
+                            ? `Conectado — clic para liberar el celular de ${player.name}`
+                            : `Esperando a que ${player.name} escanee el QR`
                       }
                       className={`flex min-w-0 flex-1 items-center gap-2.5 text-left ${
                         isClaimed ? 'cursor-pointer' : 'cursor-default'
@@ -390,18 +399,26 @@ export function SetupScreen({
                         </div>
                         <div
                           className={`text-[11px] font-bold ${
-                            isClaimed
-                              ? 'text-emerald-300 group-hover:text-rose-200'
-                              : 'text-slate-500'
+                            isDisabledInAuto
+                              ? 'text-emerald-300/80'
+                              : isClaimed
+                                ? 'text-emerald-300 group-hover:text-rose-200'
+                                : player.libreOnly
+                                  ? 'text-emerald-300'
+                                  : 'text-slate-500'
                           }`}
                         >
-                          {isClaimed ? (
+                          {isDisabledInAuto ? (
+                            'Solo modo libre'
+                          ) : isClaimed ? (
                             <>
                               <span className="group-hover:hidden">
                                 {player.online ? '● Conectado' : '● Vinculado'}
                               </span>
                               <span className="hidden group-hover:inline">Liberar celular</span>
                             </>
+                          ) : player.libreOnly ? (
+                            'Libre · Editable'
                           ) : (
                             'Esperando...'
                           )}
@@ -414,7 +431,11 @@ export function SetupScreen({
                       onClick={() => startEditingPlayer(player)}
                       aria-label={`Editar nombre de ${player.name}`}
                       title={`Editar nombre de ${player.name}`}
-                      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-400 transition hover:border-amber-400/50 hover:bg-amber-400/15 hover:text-amber-200"
+                      className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition ${
+                        player.libreOnly
+                          ? 'border-amber-400/50 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'
+                          : 'border-white/10 bg-white/5 text-slate-400 hover:border-amber-400/50 hover:bg-amber-400/15 hover:text-amber-200'
+                      }`}
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
@@ -838,7 +859,7 @@ export function SetupScreen({
                   Marcador individual listo para los 11 jugadores
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {players.map((p) => (
+                  {regularPlayers.map((p) => (
                     <span
                       key={p.id}
                       className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0A1124]/80 px-3 py-1.5 text-sm font-semibold text-slate-100"

@@ -26,6 +26,8 @@ export interface Player {
   claimed: boolean
   /** Whether that phone's socket is currently online */
   online: boolean
+  /** When true (12th guest slot), only eligible in Equipo vs Equipo Libre mode */
+  libreOnly?: boolean
 }
 
 export interface Team {

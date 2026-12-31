@@ -125,37 +125,49 @@ export function MandoApp({ state, connected }: MandoAppProps) {
         )}
 
         <div className="mt-6 grid grid-cols-2 gap-3">
-          {state.players.map((p) => {
-            const locked = p.claimed
-            return (
-              <button
-                key={p.id}
-                type="button"
-                disabled={locked}
-                onClick={() => handleSelectName(p.id)}
-                className={`flex flex-col items-center justify-center rounded-2xl border p-4 text-center transition ${
-                  locked
-                    ? 'cursor-not-allowed border-white/5 bg-white/[0.03] opacity-45'
-                    : 'cursor-pointer border-amber-400/30 bg-[#0F1832] shadow-lg active:scale-95'
-                }`}
-              >
-                <span className="text-4xl">{p.icon}</span>
-                <span className="mt-2 font-display text-xl font-black text-white">
-                  {p.name}
-                </span>
-                {locked ? (
-                  <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-slate-400">
-                    <Lock className="h-3 w-3" />
-                    <span>Ya conectado</span>
-                  </span>
-                ) : (
-                  <span className="mt-1 text-[11px] font-bold text-emerald-300">
-                    Disponible
-                  </span>
-                )}
-              </button>
+          {state.players
+            .filter(
+              (p) =>
+                !p.libreOnly ||
+                (state.mode === 'teams' && state.teamSetupMode === 'libre') ||
+                p.claimed
             )
-          })}
+            .map((p) => {
+              const locked = p.claimed
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={locked}
+                  onClick={() => handleSelectName(p.id)}
+                  className={`flex flex-col items-center justify-center rounded-2xl border p-4 text-center transition ${
+                    locked
+                      ? 'cursor-not-allowed border-white/5 bg-white/[0.03] opacity-45'
+                      : 'cursor-pointer border-amber-400/30 bg-[#0F1832] shadow-lg active:scale-95'
+                  }`}
+                >
+                  <span className="text-4xl">{p.icon}</span>
+                  <span className="mt-2 font-display text-xl font-black text-white">
+                    {p.name}
+                  </span>
+                  {p.libreOnly && !locked && (
+                    <span className="mt-0.5 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      Modo Libre · Editable
+                    </span>
+                  )}
+                  {locked ? (
+                    <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-slate-400">
+                      <Lock className="h-3 w-3" />
+                      <span>Ya conectado</span>
+                    </span>
+                  ) : (
+                    <span className="mt-1 text-[11px] font-bold text-emerald-300">
+                      Disponible
+                    </span>
+                  )}
+                </button>
+              )
+            })}
         </div>
       </div>
     )

@@ -33,6 +33,8 @@ export function TopBar({
 }: TopBarProps) {
   const [showAllIndividual, setShowAllIndividual] = useState(false)
 
+  const individualPlayers = state.players.filter((p) => !p.libreOnly)
+
   const activeTeam =
     state.mode === 'teams'
       ? state.teams[state.currentTurnIndex % Math.max(1, state.teams.length)]
@@ -40,14 +42,14 @@ export function TopBar({
 
   const activeIndividual =
     state.mode === 'individual'
-      ? state.players[state.currentTurnIndex % Math.max(1, state.players.length)]
+      ? individualPlayers[state.currentTurnIndex % Math.max(1, individualPlayers.length)]
       : null
 
   const activeTeamMember = activeTeam
     ? getActiveTeamPlayer(activeTeam, state.players)
     : null
 
-  const sortedPlayers = [...state.players].sort((a, b) => b.score - a.score)
+  const sortedPlayers = [...individualPlayers].sort((a, b) => b.score - a.score)
 
   return (
     <header className="sticky top-0 z-40 border-b border-amber-400/20 bg-[#070C1A]/92 backdrop-blur-xl">
@@ -162,7 +164,7 @@ export function TopBar({
               className="flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-xs font-bold text-amber-200 transition hover:bg-amber-400/20"
             >
               <Users className="h-3.5 w-3.5" />
-              <span>Ver {state.players.length}</span>
+              <span>Ver {individualPlayers.length}</span>
             </button>
           </div>
         )}
@@ -231,8 +233,8 @@ export function TopBar({
       {state.mode === 'individual' && showAllIndividual && (
         <div className="border-t border-white/10 bg-[#0A1124]/95 px-4 py-3 sm:px-6">
           <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {state.players.map((p, idx) => {
-              const isTurn = idx === state.currentTurnIndex % state.players.length
+            {individualPlayers.map((p, idx) => {
+              const isTurn = idx === state.currentTurnIndex % individualPlayers.length
               return (
                 <button
                   key={p.id}

@@ -71,7 +71,8 @@ export function getActiveTurnPlayer(
     const team = teams[currentTurnIndex % teams.length]
     return getActiveTeamPlayer(team, players).player
   }
-  return players[currentTurnIndex % Math.max(1, players.length)]
+  const eligible = players.filter((p) => !p.libreOnly)
+  return eligible[currentTurnIndex % Math.max(1, eligible.length)]
 }
 
 function isLocalHostname(hostname: string): boolean {

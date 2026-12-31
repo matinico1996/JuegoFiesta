@@ -54,7 +54,7 @@ export function PodiumScreen({
               .map((pid) => state.players.find((p) => p.id === pid))
               .filter((p): p is Player => Boolean(p)),
           }))
-      : [...state.players]
+      : [...state.players.filter((p) => !p.libreOnly)]
           .sort((a, b) => b.score - a.score)
           .map((p, idx) => ({
             id: p.id,
@@ -63,6 +63,11 @@ export function PodiumScreen({
             score: p.score,
             color: idx === 0 ? '#F5C451' : idx === 1 ? '#CBD5E1' : '#FB923C',
           }))
+
+  const activeParticipantsCount =
+    state.mode === 'teams'
+      ? state.teams.reduce((sum, t) => sum + t.playerIds.length, 0)
+      : state.players.filter((p) => !p.libreOnly).length
 
   const champion = ranked[0]
   const podiumVisualOrder: Array<{ entry: RankedEntry; place: 1 | 2 | 3 }> = []
@@ -88,7 +93,7 @@ export function PodiumScreen({
             : '¡Fin del Torneo!'}
         </h1>
         <p className="mt-2 text-lg text-slate-300">
-          ¡Feliz Año Nuevo para los {state.players.length} participantes!
+          ¡Feliz Año Nuevo para los {activeParticipantsCount} participantes!
         </p>
 
         <button
