@@ -912,6 +912,37 @@ io.on('connection', (socket) => {
     broadcastState(true)
   })
 
+  socket.on('player:rename', ({ playerId, name } = {}, ack) => {
+    const targetId = playerId || socketToPlayerId.get(socket.id)
+    const player = state.players.find((p) => p.id === targetId)
+    if (!player) {
+      ack?.({ ok: false, error: 'Jugador no encontrado.' })
+      return
+    }
+
+    const cleaned = String(name || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 20)
+    if (!cleaned) {
+      ack?.({ ok: false, error: 'Escribí un nombre válido.' })
+      return
+    }
+
+    const duplicate = state.players.some(
+      (p) => p.id !== targetId && p.name.toLowerCase() === cleaned.toLowerCase()
+    )
+    if (duplicate) {
+      ack?.({ ok: false, error: 'Ya existe otro jugador con ese nombre.' })
+      return
+    }
+
+    player.name = cleaned
+    emitSfx({ type: 'key' })
+    ack?.({ ok: true, name: cleaned })
+    broadcastState(true)
+  })
+
   socket.on('host:reroll-all-icons', () => {
     const icons = shuffle(ICON_POOL)
     state.players = state.players.map((p, idx) => ({

@@ -214,6 +214,10 @@ export default function App() {
     (playerId: string) => socket.emit('player:release', { playerId }),
     [socket]
   )
+  const handleRenamePlayer = useCallback(
+    (playerId: string, name: string) => socket.emit('player:rename', { playerId, name }),
+    [socket]
+  )
   const handleStartTournament = useCallback(() => socket.emit('host:start-tournament'), [socket])
   const handleGoToHub = useCallback(() => socket.emit('host:go-to-hub'), [socket])
   const handleSelectTurn = useCallback(
@@ -303,6 +307,7 @@ export default function App() {
             onShuffleTeams={handleShuffleTeams}
             onRerollAllIcons={handleRerollAllIcons}
             onReleasePlayer={handleReleasePlayer}
+            onRenamePlayer={handleRenamePlayer}
             onStartTournament={handleStartTournament}
             onToggleMute={handleToggleMute}
           />
@@ -360,6 +365,7 @@ export default function App() {
         players={state.players}
         onSaveCustomIp={(ip) => handleUpdateSetup({ customIp: ip })}
         onReleasePlayer={handleReleasePlayer}
+        onRenamePlayer={handleRenamePlayer}
         onClose={() => setShowQrModal(false)}
       />
 

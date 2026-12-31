@@ -11,6 +11,7 @@ import {
   Volume2,
   VolumeX,
   Wifi,
+  X,
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useState } from 'react'
@@ -31,6 +32,7 @@ interface SetupScreenProps {
   onShuffleTeams: () => void
   onRerollAllIcons: () => void
   onReleasePlayer: (playerId: string) => void
+  onRenamePlayer: (playerId: string, name: string) => void
   onStartTournament: () => void
   onToggleMute: () => void
 }
@@ -42,12 +44,15 @@ export function SetupScreen({
   onShuffleTeams,
   onRerollAllIcons,
   onReleasePlayer,
+  onRenamePlayer,
   onStartTournament,
   onToggleMute,
 }: SetupScreenProps) {
   const [assignmentMode, setAssignmentMode] = useState<'auto' | 'manual'>('auto')
   const [editingIp, setEditingIp] = useState(false)
   const [ipDraft, setIpDraft] = useState(state.customIp || networkInfo?.ip || '')
+  const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null)
+  const [nameDraft, setNameDraft] = useState('')
 
   useEffect(() => {
     setIpDraft(state.customIp || networkInfo?.ip || '')
@@ -85,6 +90,19 @@ export function SetupScreen({
   const handleSaveIp = () => {
     onUpdateSetup({ customIp: ipDraft.trim() })
     setEditingIp(false)
+  }
+
+  const startEditingPlayer = (player: Player) => {
+    setEditingPlayerId(player.id)
+    setNameDraft(player.name)
+  }
+
+  const commitPlayerRename = (playerId: string) => {
+    const cleaned = nameDraft.replace(/\s+/g, ' ').trim()
+    if (cleaned) {
+      onRenamePlayer(playerId, cleaned)
+    }
+    setEditingPlayerId(null)
   }
 
   const canStart =
@@ -210,7 +228,7 @@ export function SetupScreen({
             </div>
           </div>
 
-          {/* 11 Fixed Player Cards + Reroll Icons */}
+          {/* 11 Player Cards (editable names + release + reroll icons) */}
           <div className="border-t border-white/10 pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -218,7 +236,7 @@ export function SetupScreen({
                   Los 11 Participantes
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Tocá una tarjeta verde si alguien eligió mal para liberar su nombre
+                  Tocá el lápiz para cambiar un nombre o una tarjeta verde para liberar el celular
                 </p>
               </div>
               <button
@@ -234,49 +252,113 @@ export function SetupScreen({
             <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               {players.map((player) => {
                 const isClaimed = player.claimed
+                const isEditing = editingPlayerId === player.id
+
+                if (isEditing) {
+                  return (
+                    <form
+                      key={player.id}
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        commitPlayerRename(player.id)
+                      }}
+                      className="flex items-center gap-1.5 rounded-2xl border border-amber-400/70 bg-[#0A1124] p-2 shadow-lg"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/8 text-xl">
+                        {player.icon}
+                      </span>
+                      <input
+                        type="text"
+                        value={nameDraft}
+                        onChange={(e) => setNameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setEditingPlayerId(null)
+                        }}
+                        maxLength={20}
+                        autoFocus
+                        aria-label={`Nuevo nombre para ${player.name}`}
+                        className="min-w-0 flex-1 rounded-lg border border-amber-400/40 bg-[#070C1A] px-2 py-1 text-sm font-bold text-white focus:border-amber-300 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Guardar nombre"
+                        title="Guardar"
+                        className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-emerald-400 text-slate-950"
+                      >
+                        <Check className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPlayerId(null)}
+                        aria-label="Cancelar edición"
+                        title="Cancelar"
+                        className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-white/10 text-slate-300 hover:bg-white/15"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </form>
+                  )
+                }
+
                 return (
-                  <button
+                  <div
                     key={player.id}
-                    type="button"
-                    onClick={() => isClaimed && onReleasePlayer(player.id)}
-                    title={
+                    className={`group flex items-center gap-2 rounded-2xl border p-2.5 transition ${
                       isClaimed
-                        ? `Conectado — clic para liberar el nombre de ${player.name}`
-                        : `Esperando a que ${player.name} escanee el QR`
-                    }
-                    className={`group flex items-center gap-2.5 rounded-2xl border p-2.5 text-left transition ${
-                      isClaimed
-                        ? 'cursor-pointer border-emerald-400/60 bg-emerald-500/15 shadow-md shadow-emerald-500/10 hover:border-rose-400/60 hover:bg-rose-500/15'
-                        : 'cursor-default border-white/10 bg-[#0A1124]/75'
+                        ? 'border-emerald-400/60 bg-emerald-500/15 shadow-md shadow-emerald-500/10'
+                        : 'border-white/10 bg-[#0A1124]/75'
                     }`}
                   >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/8 text-2xl">
-                      {player.icon}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-display text-base font-extrabold text-white">
-                        {player.name}
+                    <button
+                      type="button"
+                      onClick={() => isClaimed && onReleasePlayer(player.id)}
+                      title={
+                        isClaimed
+                          ? `Conectado — clic para liberar el celular de ${player.name}`
+                          : `Esperando a que ${player.name} escanee el QR`
+                      }
+                      className={`flex min-w-0 flex-1 items-center gap-2.5 text-left ${
+                        isClaimed ? 'cursor-pointer' : 'cursor-default'
+                      }`}
+                    >
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/8 text-2xl">
+                        {player.icon}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-display text-base font-extrabold text-white">
+                          {player.name}
+                        </div>
+                        <div
+                          className={`text-[11px] font-bold ${
+                            isClaimed
+                              ? 'text-emerald-300 group-hover:text-rose-200'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {isClaimed ? (
+                            <>
+                              <span className="group-hover:hidden">
+                                {player.online ? '● Conectado' : '● Vinculado'}
+                              </span>
+                              <span className="hidden group-hover:inline">Liberar celular</span>
+                            </>
+                          ) : (
+                            'Esperando...'
+                          )}
+                        </div>
                       </div>
-                      <div
-                        className={`text-[11px] font-bold ${
-                          isClaimed
-                            ? 'text-emerald-300 group-hover:text-rose-200'
-                            : 'text-slate-500'
-                        }`}
-                      >
-                        {isClaimed ? (
-                          <>
-                            <span className="group-hover:hidden">
-                              {player.online ? '● Conectado' : '● Vinculado'}
-                            </span>
-                            <span className="hidden group-hover:inline">Liberar nombre</span>
-                          </>
-                        ) : (
-                          'Esperando...'
-                        )}
-                      </div>
-                    </div>
-                  </button>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => startEditingPlayer(player)}
+                      aria-label={`Editar nombre de ${player.name}`}
+                      title={`Editar nombre de ${player.name}`}
+                      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-400 transition hover:border-amber-400/50 hover:bg-amber-400/15 hover:text-amber-200"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 )
               })}
             </div>

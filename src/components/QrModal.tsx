@@ -11,6 +11,7 @@ interface QrModalProps {
   players: Player[]
   onSaveCustomIp: (ip: string) => void
   onReleasePlayer: (playerId: string) => void
+  onRenamePlayer: (playerId: string, name: string) => void
   onClose: () => void
 }
 
@@ -21,12 +22,15 @@ export function QrModal({
   players,
   onSaveCustomIp,
   onReleasePlayer,
+  onRenamePlayer,
   onClose,
 }: QrModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null)
   const titleId = useId()
   const [editingIp, setEditingIp] = useState(false)
   const [ipDraft, setIpDraft] = useState(customIp || networkInfo?.ip || '')
+  const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null)
+  const [nameDraft, setNameDraft] = useState('')
 
   useEffect(() => {
     setIpDraft(customIp || networkInfo?.ip || '')
@@ -48,6 +52,7 @@ export function QrModal({
     const handleClose = () => {
       dialog.returnValue = ''
       setEditingIp(false)
+      setEditingPlayerId(null)
       onClose()
     }
     dialog.addEventListener('close', handleClose)
@@ -60,6 +65,14 @@ export function QrModal({
   const handleApplyIp = () => {
     onSaveCustomIp(ipDraft.trim())
     setEditingIp(false)
+  }
+
+  const commitRename = (playerId: string) => {
+    const cleaned = nameDraft.replace(/\s+/g, ' ').trim()
+    if (cleaned) {
+      onRenamePlayer(playerId, cleaned)
+    }
+    setEditingPlayerId(null)
   }
 
   return (
@@ -75,7 +88,7 @@ export function QrModal({
                 Sumarse con el celular
               </h1>
               <p className="text-sm text-slate-400">
-                Escaneá el QR con la cámara conectados al mismo Wi-Fi · {connectedCount}/{players.length} vinculados
+                Escaneá el QR con la cámara · {connectedCount}/{players.length} vinculados
               </p>
             </div>
           </div>
@@ -153,41 +166,100 @@ export function QrModal({
             )}
           </div>
 
-          {/* Connected Players Status */}
+          {/* Connected Players Status + Inline Rename */}
           <div className="sm:col-span-6">
             <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-slate-400 uppercase">
               <Smartphone className="h-4 w-4 text-emerald-300" />
-              <span>Estado de los 11 celulares (clic para liberar)</span>
+              <span>Jugadores (lápiz para renombrar · clic para liberar)</span>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              {players.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  disabled={!p.claimed}
-                  onClick={() => p.claimed && onReleasePlayer(p.id)}
-                  title={p.claimed ? `Clic para liberar a ${p.name}` : 'Esperando conexión'}
-                  className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-sm transition ${
-                    p.claimed
-                      ? 'cursor-pointer border-emerald-400/45 bg-emerald-500/15 text-white hover:border-rose-400/50 hover:bg-rose-500/15'
-                      : 'cursor-default border-white/8 bg-white/[0.03] text-slate-400'
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-1.5 font-bold">
-                    <span className="text-base">{p.icon}</span>
-                    <span className="truncate">{p.name}</span>
-                  </span>
-                  <span
-                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                      p.online
-                        ? 'bg-emerald-400 shadow-[0_0_8px_#34D399]'
-                        : p.claimed
-                          ? 'bg-amber-300'
-                          : 'bg-slate-600'
+              {players.map((p) => {
+                if (editingPlayerId === p.id) {
+                  return (
+                    <form
+                      key={p.id}
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        commitRename(p.id)
+                      }}
+                      className="col-span-2 flex items-center gap-1.5 rounded-xl border border-amber-400/60 bg-[#0A1124] px-2.5 py-1.5"
+                    >
+                      <span className="text-base">{p.icon}</span>
+                      <input
+                        type="text"
+                        value={nameDraft}
+                        onChange={(e) => setNameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setEditingPlayerId(null)
+                        }}
+                        maxLength={20}
+                        autoFocus
+                        className="min-w-0 flex-1 rounded-lg border border-amber-400/40 bg-[#070C1A] px-2 py-1 text-xs font-bold text-white focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Guardar nombre"
+                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-emerald-400 text-slate-950"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPlayerId(null)}
+                        aria-label="Cancelar"
+                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-white/10 text-slate-300"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </form>
+                  )
+                }
+
+                return (
+                  <div
+                    key={p.id}
+                    className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-left text-sm transition ${
+                      p.claimed
+                        ? 'border-emerald-400/45 bg-emerald-500/15 text-white'
+                        : 'border-white/8 bg-white/[0.03] text-slate-400'
                     }`}
-                  />
-                </button>
-              ))}
+                  >
+                    <button
+                      type="button"
+                      disabled={!p.claimed}
+                      onClick={() => p.claimed && onReleasePlayer(p.id)}
+                      title={p.claimed ? `Clic para liberar a ${p.name}` : 'Esperando conexión'}
+                      className={`flex min-w-0 flex-1 items-center gap-1.5 text-left font-bold ${
+                        p.claimed ? 'cursor-pointer' : 'cursor-default'
+                      }`}
+                    >
+                      <span className="text-base">{p.icon}</span>
+                      <span className="truncate">{p.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingPlayerId(p.id)
+                        setNameDraft(p.name)
+                      }}
+                      aria-label={`Cambiar nombre de ${p.name}`}
+                      title={`Cambiar nombre de ${p.name}`}
+                      className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-400 transition hover:bg-white/10 hover:text-amber-300"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                    <span
+                      className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                        p.online
+                          ? 'bg-emerald-400 shadow-[0_0_8px_#34D399]'
+                          : p.claimed
+                            ? 'bg-amber-300'
+                            : 'bg-slate-600'
+                      }`}
+                    />
+                  </div>
+                )
+              })}
             </div>
           </div>
         </div>

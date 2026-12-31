@@ -85,6 +85,11 @@ export function MandoApp({ state, connected }: MandoAppProps) {
     socket.emit('player:reroll-icon', { playerId: myPlayerId })
   }
 
+  const handleRenameSelf = (name: string) => {
+    if (!myPlayerId) return
+    socket.emit('player:rename', { playerId: myPlayerId, name })
+  }
+
   const myPlayer = myPlayerId
     ? state.players.find((p) => p.id === myPlayerId) ?? null
     : null
@@ -175,6 +180,7 @@ export function MandoApp({ state, connected }: MandoAppProps) {
         state={state}
         player={myPlayer}
         onRerollIcon={handleRerollIcon}
+        onRenameSelf={handleRenameSelf}
         onReleaseSelf={handleReleaseSelf}
       />
 
