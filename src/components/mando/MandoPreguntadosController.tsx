@@ -1,4 +1,11 @@
-import { ArrowRight, Brain, CheckCircle2, Clock, Dices, Sparkles, XCircle, Zap } from 'lucide-react'
+import {
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  RotateCcw,
+  Sparkles,
+  XCircle,
+} from 'lucide-react'
 import { PREGUNTADOS_CATEGORIES, type PreguntadosCategory } from '../../data/preguntados'
 import type { Player, TournamentState } from '../../types/game'
 import { getSocket } from '../../utils/socket'
@@ -34,150 +41,29 @@ export function MandoPreguntadosController({ state, player }: MandoPreguntadosCo
   const socket = getSocket()
   const session = state.session?.preguntados
 
-  if (!session) return null
+  if (!session || !session.question) return null
 
-  const activeTurnPlayer = getActiveTurnPlayer(
-    state.mode,
-    state.teams,
-    state.players,
-    state.currentTurnIndex
-  )
-  const isMyTurn = activeTurnPlayer?.id === player.id
+  const question = session.question
+  const activePlayer =
+    state.players.find((p) => p.id === session.activePlayerId) ??
+    getActiveTurnPlayer(state.mode, state.teams, state.players, state.currentTurnIndex)
+
+  const isMyTurn = activePlayer?.id === player.id
+  const activePlayerOnline = Boolean(activePlayer?.online)
+  const canAnswer = isMyTurn || !activePlayerOnline
 
   const getCategoryMeta = (cat: PreguntadosCategory | null) =>
     PREGUNTADOS_CATEGORIES.find((c) => c.id === cat) ?? PREGUNTADOS_CATEGORIES[0]
 
-  const usedCategories = state.usedPreguntadosCategories || []
-  const usedCatSet = new Set(usedCategories)
-  const remainingCount = PREGUNTADOS_CATEGORIES.filter((c) => !usedCatSet.has(c.id)).length
-
-  // =========================================================================
-  // PHASE 1: RANDOM NON-REPEATING CATEGORY DRAW
-  // =========================================================================
-  if (session.phase === 'category') {
-    if (isMyTurn) {
-      return (
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-blue-400/45 bg-blue-500/15 px-4 py-3 text-center">
-            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-widest text-blue-300 uppercase">
-              <Brain className="h-4 w-4" />
-              <span>Preguntados · ¡Te toca sortear!</span>
-            </div>
-            <p className="mt-1 text-xs text-slate-200">
-              {remainingCount > 0
-                ? `Quedan ${remainingCount} de 4 categorías sin repetir en esta vuelta.`
-                : '¡Salieron las 4! Al sortear arranca una vuelta nueva.'}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => socket.emit('preguntados:pick-category')}
-            className="flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-blue-400 via-indigo-400 to-amber-300 py-5 font-display text-xl font-black text-slate-950 shadow-xl active:scale-95"
-          >
-            <Dices className="h-6 w-6" />
-            <span>¡SORTEAR CATEGORÍA AL AZAR!</span>
-          </button>
-
-          <div className="grid grid-cols-1 gap-2">
-            {PREGUNTADOS_CATEGORIES.map((cat) => {
-              const alreadyPlayed = usedCatSet.has(cat.id)
-              return (
-                <div
-                  key={cat.id}
-                  className={`flex items-center gap-3 rounded-2xl border p-3.5 ${
-                    alreadyPlayed
-                      ? 'border-white/5 bg-white/[0.02] opacity-45'
-                      : 'border-white/15 bg-[#0F1832]'
-                  }`}
-                >
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl"
-                    style={{
-                      backgroundColor: `${cat.color}25`,
-                      border: `1px solid ${cat.color}55`,
-                    }}
-                  >
-                    {cat.emoji}
-                  </span>
-                  <span className="min-w-0 flex-1 font-display text-base font-black text-white">
-                    {cat.id}
-                  </span>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
-                      alreadyPlayed
-                        ? 'bg-white/10 text-slate-400'
-                        : 'bg-emerald-500/20 text-emerald-300'
-                    }`}
-                  >
-                    {alreadyPlayed ? 'Ya salió ✓' : 'En sorteo'}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )
-    }
-
-    return (
-      <div className="party-card space-y-4 rounded-3xl p-6 text-center">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-blue-400/40 bg-blue-500/20 text-blue-300">
-          <Brain className="h-9 w-9" />
-        </div>
-        <div className="text-xs font-extrabold tracking-widest text-blue-300 uppercase">
-          Preguntados
-        </div>
-        <h2 className="font-display text-2xl font-black text-white">
-          ¡Preparate para responder!
-        </h2>
-        <p className="text-sm text-slate-300">
-          {activeTurnPlayer ? (
-            <>
-              <strong>
-                {activeTurnPlayer.icon} {activeTurnPlayer.name}
-              </strong>{' '}
-              (o la TV) está sorteando la categoría al azar sin repetir.
-            </>
-          ) : (
-            'Sorteando categoría al azar en la TV...'
-          )}
-        </p>
-        <div className="flex flex-wrap justify-center gap-1.5 pt-1">
-          {PREGUNTADOS_CATEGORIES.map((cat) => {
-            const alreadyPlayed = usedCatSet.has(cat.id)
-            return (
-              <span
-                key={cat.id}
-                className={`rounded-full border px-2.5 py-1 text-xs font-bold ${
-                  alreadyPlayed
-                    ? 'border-white/10 bg-white/5 text-slate-500 line-through'
-                    : cat.badge
-                }`}
-              >
-                {cat.emoji} {cat.shortName}
-              </span>
-            )
-          })}
-        </div>
-        <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200">
-          ⚡ +20 pts al más rápido en acertar · +15 pts por respuesta correcta
-        </div>
-      </div>
-    )
-  }
-
-  // =========================================================================
-  // PHASE 2: QUESTION ACTIVE — ALL 11 PHONES ANSWER A / B / C / D
-  // =========================================================================
-  const question = session.question
-  if (!question) return null
   const catMeta = getCategoryMeta(session.selectedCategory)
-  const myAnswer = session.answersByPlayer[player.id]
+  const isReveal = session.phase === 'reveal'
+  const isUrgent = !isReveal && session.secondsLeft <= 5
+  const timedOut = isReveal && session.chosenOptionIndex === null
 
-  if (session.phase === 'question') {
-    const isUrgent = session.secondsLeft <= 5
-
+  // =========================================================================
+  // PHASE 1: ACTIVE QUESTION (RANDOM CATEGORY ALREADY DRAWN)
+  // =========================================================================
+  if (!isReveal) {
     return (
       <div className="space-y-4">
         {/* Category & Countdown */}
@@ -201,6 +87,19 @@ export function MandoPreguntadosController({ state, player }: MandoPreguntadosCo
           </div>
         </div>
 
+        {/* Turn banner */}
+        <div
+          className={`rounded-2xl border px-4 py-2.5 text-center text-xs font-extrabold ${
+            isMyTurn
+              ? 'border-blue-400/50 bg-blue-500/20 text-blue-100'
+              : 'border-white/10 bg-white/5 text-slate-300'
+          }`}
+        >
+          {isMyTurn
+            ? '¡ES TU TURNO! Tocá tu respuesta para saber si acertaste (+20 pts)'
+            : `Turno de ${activePlayer?.icon ?? ''} ${activePlayer?.name ?? '...'}`}
+        </div>
+
         {/* Question box */}
         <div className="rounded-2xl border border-white/15 bg-[#0F1832] p-4">
           <p className="font-display text-lg leading-snug font-black text-white">
@@ -208,23 +107,11 @@ export function MandoPreguntadosController({ state, player }: MandoPreguntadosCo
           </p>
         </div>
 
-        {myAnswer ? (
-          <div className="party-card-gold space-y-3 rounded-3xl p-6 text-center">
-            <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-300" />
-            <div className="text-xs font-extrabold tracking-widest text-emerald-300 uppercase">
-              ¡Respuesta enviada!
-            </div>
-            <div className="rounded-2xl border border-white/15 bg-white/5 px-4 py-3 font-display text-lg font-black text-white">
-              {OPTION_LETTERS[myAnswer.optionIndex]}. {question.options[myAnswer.optionIndex]}
-            </div>
-            <p className="text-xs text-slate-300">
-              Esperando que terminen los demás y se revele en la TV...
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-2.5">
-            {question.options.map((opt, idx) => {
-              const style = BUTTON_STYLES[idx]
+        {/* 4 Options: Interactive for active player (or fallback if offline), read-only preview for others */}
+        <div className="grid grid-cols-1 gap-2.5">
+          {question.options.map((opt, idx) => {
+            const style = BUTTON_STYLES[idx]
+            if (canAnswer) {
               return (
                 <button
                   key={idx}
@@ -247,51 +134,67 @@ export function MandoPreguntadosController({ state, player }: MandoPreguntadosCo
                   </span>
                 </button>
               )
-            })}
-          </div>
-        )}
+            }
+
+            return (
+              <div
+                key={idx}
+                className="flex w-full items-center gap-3.5 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 opacity-80"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 font-display text-lg font-black text-slate-200">
+                  {OPTION_LETTERS[idx]}
+                </span>
+                <span className="font-display text-sm leading-snug font-bold text-slate-200">
+                  {opt}
+                </span>
+              </div>
+            )
+          })}
+        </div>
       </div>
     )
   }
 
   // =========================================================================
-  // PHASE 3: PERSONAL REVEAL FEEDBACK
+  // PHASE 2: INSTANT REVEAL VERDICT (CORRECT OR INCORRECT)
   // =========================================================================
-  const myResult = session.results.find((r) => r.playerId === player.id)
   const correctText = `${OPTION_LETTERS[question.correctIndex]}. ${question.options[question.correctIndex]}`
 
   return (
     <div className="space-y-4">
       <div
-        className={`rounded-3xl border p-6 text-center ${
-          myResult?.correct
-            ? 'border-emerald-400/60 bg-emerald-500/15'
-            : 'border-rose-400/45 bg-rose-500/15'
+        className={`rounded-3xl border-2 p-6 text-center ${
+          session.wasCorrect
+            ? 'border-emerald-400 bg-emerald-500/20'
+            : 'border-rose-400 bg-rose-500/20'
         }`}
       >
-        {myResult?.correct ? (
+        {session.wasCorrect ? (
           <>
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-400/20 text-emerald-300">
-              {myResult.isFastest ? (
-                <Zap className="h-10 w-10 fill-amber-300 text-amber-300" />
-              ) : (
-                <CheckCircle2 className="h-10 w-10" />
-              )}
-            </div>
-            <h2 className="mt-3 font-display text-2xl font-black text-white">
-              {myResult.isFastest ? '¡CORRECTO Y MÁS RÁPIDO!' : '¡RESPUESTA CORRECTA!'}
+            <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-300" />
+            <h2 className="mt-2 font-display text-3xl font-black text-white">
+              ¡CORRECTA!
             </h2>
-            <div className="mt-1 font-display text-4xl font-black text-amber-300">
-              +{myResult.points} pts
+            <div className="mt-1 font-display text-3xl font-black text-amber-300">
+              +{session.pointsEarned} pts
             </div>
+            <p className="mt-1 text-xs font-bold text-emerald-100">
+              {activePlayer?.icon} {activePlayer?.name} acertó {catMeta.emoji} {catMeta.shortName}
+            </p>
           </>
         ) : (
           <>
             <XCircle className="mx-auto h-14 w-14 text-rose-300" />
-            <h2 className="mt-3 font-display text-2xl font-black text-white">
-              {myResult?.optionIndex === null ? '¡Se terminó el tiempo!' : '¡Casi! No era esa'}
+            <h2 className="mt-2 font-display text-3xl font-black text-white">
+              {timedOut ? '¡SIN TIEMPO!' : '¡INCORRECTA!'}
             </h2>
-            <div className="mt-3 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-sm font-bold text-emerald-100">
+            {session.chosenOptionIndex !== null && (
+              <p className="mt-1 text-xs font-bold text-rose-200">
+                Elegida: {OPTION_LETTERS[session.chosenOptionIndex]}.{' '}
+                {question.options[session.chosenOptionIndex]}
+              </p>
+            )}
+            <div className="mt-3 rounded-2xl border border-emerald-400/45 bg-emerald-500/15 px-4 py-2.5">
               <div className="text-[11px] font-extrabold tracking-wider text-emerald-300 uppercase">
                 Respuesta correcta
               </div>
@@ -308,18 +211,29 @@ export function MandoPreguntadosController({ state, player }: MandoPreguntadosCo
         <p className="text-xs leading-relaxed text-amber-100">{question.fact}</p>
       </div>
 
-      {isMyTurn ? (
-        <button
-          type="button"
-          onClick={() => socket.emit('preguntados:apply-scores', { nextAction: 'next' })}
-          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-blue-400 to-cyan-400 py-4 font-display text-lg font-black text-slate-950 shadow-xl active:scale-95"
-        >
-          <ArrowRight className="h-5 w-5" />
-          <span>Sumar puntos y otra pregunta</span>
-        </button>
+      {canAnswer ? (
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            onClick={() => socket.emit('preguntados:apply-scores', { nextAction: 'next' })}
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-blue-400 to-cyan-400 py-4 font-display text-lg font-black text-slate-950 shadow-xl active:scale-95"
+          >
+            <ArrowRight className="h-5 w-5" />
+            <span>Otra pregunta (al azar)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => socket.emit('preguntados:apply-scores', { nextAction: 'hub' })}
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-amber-400/45 bg-amber-400/15 py-3.5 font-display text-base font-black text-amber-200 active:scale-95"
+          >
+            <RotateCcw className="h-4 w-4" />
+            <span>Volver a la Ruleta</span>
+          </button>
+        </div>
       ) : (
         <p className="text-center text-xs text-slate-400">
-          Mirá el resumen en la TV — enseguida seguimos.
+          Esperando la siguiente jugada en la TV...
         </p>
       )}
     </div>

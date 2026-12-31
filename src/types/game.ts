@@ -207,6 +207,7 @@ export interface PreguntadosPlayerResult {
 
 export interface PreguntadosSession {
   phase: 'category' | 'question' | 'reveal'
+  activePlayerId: string
   selectedCategory: PreguntadosCategory | null
   question: PreguntadosQuestion | null
   duration: number
@@ -216,7 +217,12 @@ export interface PreguntadosSession {
   answersByPlayer: Record<string, PreguntadosAnswerRecord>
   results: PreguntadosPlayerResult[]
   fastestPlayerId: string | null
+  chosenOptionIndex: number | null
+  answeredByPlayerId: string | null
+  wasCorrect: boolean | null
+  pointsEarned: number
   awarded: boolean
+  turnAdvanced?: boolean
 }
 
 export interface ActiveGameSession {
@@ -335,12 +341,12 @@ export const GAMES_META: Record<GameId, GameMeta> = {
     id: 'preguntados',
     title: 'Preguntados',
     shortTitle: 'Preguntados',
-    subtitle: 'Trivia en vivo: Deportes, Historia, Cine y Farándula',
+    subtitle: 'Trivia al azar: Deportes, Historia, Cine y Farándula',
     accent: '#3B82F6',
     bgTint: 'rgba(59, 130, 246, 0.16)',
     badgeBg: 'bg-blue-500/20 text-blue-300 border-blue-400/45',
     rulesSummary:
-      'Todos responden a la vez desde su celular (A, B, C o D) en Deportes, Historia, Cine/Cultura y Frases de TV Argentina.',
+      'Sale una de las 4 categorías al azar (sin repetir). Respondé desde el celu o la TV y te dice al instante si fue correcta (+20 pts).',
   },
 }
 
