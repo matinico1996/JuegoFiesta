@@ -1,4 +1,5 @@
 import {
+  Brain,
   ChevronRight,
   Drama,
   HelpCircle,
@@ -33,17 +34,18 @@ interface WheelSegment {
   darkText?: boolean
 }
 
-// 5 equal 72° slices matching server/index.js ROULETTE_SEGMENTS
+// 6 equal 60° slices matching server/index.js ROULETTE_SEGMENTS
 const SEGMENTS: WheelSegment[] = [
-  { gameId: 'cien-argentinos', label: '100 Argentinos', emoji: '📋', color: '#F5B82E', darkText: true },
+  { gameId: 'cien-argentinos', label: '100 Arg.', emoji: '📋', color: '#F5B82E', darkText: true },
   { gameId: 'ahorcado', label: 'Ahorcado', emoji: '🪢', color: '#10E89A', darkText: true },
+  { gameId: 'impostor', label: 'El Impostor', emoji: '🕵️', color: '#DC2626', darkText: false },
   { gameId: 'pictionary', label: 'Pictionary', emoji: '🎨', color: '#22D3EE', darkText: true },
   { gameId: 'mimica', label: 'Mímica', emoji: '🎭', color: '#F472B6', darkText: true },
-  { gameId: 'impostor', label: 'El Impostor', emoji: '🕵️', color: '#DC2626', darkText: false },
+  { gameId: 'preguntados', label: 'Preguntados', emoji: '🧠', color: '#2563EB', darkText: false },
 ]
 
-const SLICE_DEG = 360 / SEGMENTS.length // 72 deg
-const BULB_COUNT = 25
+const SLICE_DEG = 360 / SEGMENTS.length // 60 deg
+const BULB_COUNT = 24
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   const rad = ((angleDeg - 90) * Math.PI) / 180
@@ -72,6 +74,8 @@ function GameIcon({ gameId, className }: { gameId: GameId; className?: string })
       return <Drama className={className} />
     case 'impostor':
       return <VenetianMask className={className} />
+    case 'preguntados':
+      return <Brain className={className} />
   }
 }
 
@@ -120,8 +124,8 @@ export function RouletteHub({
     setLocalSpinning(true)
 
     const startRot = rotationRef.current
-    // Compute final angle that lands cleanly inside the 72° wedge
-    const offsetInsideSlice = 14 + Math.random() * 44
+    // Compute final angle that lands cleanly inside the 60° wedge
+    const offsetInsideSlice = 12 + Math.random() * 36
     const desiredNormalized = (360 - (targetSegmentIndex * SLICE_DEG + offsetInsideSlice) + 360) % 360
     const currentMod = ((startRot % 360) + 360) % 360
     const deltaToTarget = (desiredNormalized - currentMod + 360) % 360

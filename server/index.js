@@ -25,6 +25,14 @@ const AHORCADO_ENTRIES = loadJson('src/data/ahorcado.json')
 const PICTIONARY_PROMPTS = loadJson('src/data/pictionary.json')
 const MIMICA_CARDS = loadJson('src/data/mimica.json')
 const IMPOSTOR_WORDS = loadJson('src/data/impostor.json')
+const PREGUNTADOS_QUESTIONS = loadJson('src/data/preguntados.json')
+
+const PREGUNTADOS_CATEGORIES = [
+  'Deportes',
+  'Historia',
+  'Cine y Cultura General',
+  'Frases de la TV y Farándula Argentina',
+]
 
 const FIXED_PLAYERS = AVATARS_DATA.fixedPlayers
 const ICON_POOL = AVATARS_DATA.icons
@@ -35,9 +43,10 @@ const DEFAULT_TEAM_COLORS = ['#F5B82E', '#22D3EE', '#FF5C8A']
 const ROULETTE_SEGMENTS = [
   'cien-argentinos',
   'ahorcado',
+  'impostor',
   'pictionary',
   'mimica',
-  'impostor',
+  'preguntados',
 ]
 
 // --- Helper functions ---
@@ -102,6 +111,7 @@ function createInitialState() {
       pictionary: [],
       mimica: [],
       impostor: [],
+      preguntados: [],
     },
     lastImpostorIds: [],
     muted: false,
@@ -157,6 +167,9 @@ function loadPersistedState() {
               : undefined,
             impostor: parsed.session.impostor
               ? { ...parsed.session.impostor, debateTimerRunning: false }
+              : undefined,
+            preguntados: parsed.session.preguntados
+              ? { ...parsed.session.preguntados, timerRunning: false }
               : undefined,
           }
         : null,
@@ -375,6 +388,25 @@ function createGameSession(gameId) {
     }
   }
 
+  if (gameId === 'preguntados') {
+    return {
+      gameId: 'preguntados',
+      preguntados: {
+        phase: 'category',
+        selectedCategory: null,
+        question: null,
+        duration: 20,
+        secondsLeft: 20,
+        timerRunning: false,
+        questionStartedAt: null,
+        answersByPlayer: {},
+        results: [],
+        fastestPlayerId: null,
+        awarded: false,
+      },
+    }
+  }
+
   // mimica
   return {
     gameId: 'mimica',
@@ -557,7 +589,46 @@ function awardPointsAndAdvance(targetId, points, returnToHub) {
   broadcastState(true)
 }
 
-// --- Authoritative 1-second server clock for Pictionary & Mímica ---
+function finalizePreguntadosQuestion(fromTimeout = false) {
+  const preg = state.session?.preguntados
+  if (!preg || !preg.question || preg.phase !== 'question') return
+
+  preg.timerRunning = false
+  if (fromTimeout) preg.secondsLeft = 0
+
+  const correctIndex = preg.question.correctIndex
+  const correctEntries = Object.entries(preg.answersByPlayer)
+    .filter(([, rec]) => rec && rec.optionIndex === correctIndex)
+    .sort((a, b) => (a[1].answeredAt || 0) - (b[1].answeredAt || 0))
+
+  const fastestPlayerId = correctEntries.length > 0 ? correctEntries[0][0] : null
+  preg.fastestPlayerId = fastestPlayerId
+
+  preg.results = state.players.map((p) => {
+    const rec = preg.answersByPlayer[p.id]
+    const optionIndex = rec ? rec.optionIndex : null
+    const correct = optionIndex === correctIndex
+    const isFastest = correct && p.id === fastestPlayerId
+    const points = correct ? (isFastest ? 20 : 15) : 0
+    return {
+      playerId: p.id,
+      optionIndex,
+      correct,
+      isFastest,
+      points,
+    }
+  })
+
+  preg.phase = 'reveal'
+  const anyCorrect = correctEntries.length > 0
+  emitSfx({
+    type: anyCorrect ? 'victory' : fromTimeout ? 'time-up' : 'wrong',
+    confetti: anyCorrect ? 'normal' : null,
+  })
+  broadcastState(true)
+}
+
+// --- Authoritative 1-second server clock for Pictionary, Mímica, Impostor & Preguntados ---
 
 setInterval(() => {
   if (state.screen !== 'game' || !state.session) return
@@ -619,6 +690,23 @@ setInterval(() => {
         gameId: 'impostor',
         secondsLeft: imp.debateSecondsLeft,
         timerRunning: imp.debateTimerRunning,
+      })
+    }
+  }
+
+  if (state.session.preguntados && state.session.preguntados.timerRunning) {
+    const preg = state.session.preguntados
+    if (preg.secondsLeft <= 1) {
+      finalizePreguntadosQuestion(true)
+    } else {
+      preg.secondsLeft -= 1
+      if (preg.secondsLeft <= 10 && preg.secondsLeft > 0) {
+        emitSfx({ type: 'tick', secondsLeft: preg.secondsLeft })
+      }
+      io.emit('timer:tick', {
+        gameId: 'preguntados',
+        secondsLeft: preg.secondsLeft,
+        timerRunning: preg.timerRunning,
       })
     }
   }
@@ -816,6 +904,7 @@ io.on('connection', (socket) => {
       pictionary: [],
       mimica: [],
       impostor: [],
+      preguntados: [],
     }
     state.lastImpostorIds = []
     state.roulette = {
@@ -873,7 +962,12 @@ io.on('connection', (socket) => {
   })
 
   socket.on('game:launch', ({ gameId } = {}) => {
-    if (!['cien-argentinos', 'ahorcado', 'pictionary', 'mimica', 'impostor'].includes(gameId)) return
+    if (
+      !['cien-argentinos', 'ahorcado', 'pictionary', 'mimica', 'impostor', 'preguntados'].includes(
+        gameId
+      )
+    )
+      return
     state.screen = 'game'
     state.activeGame = gameId
     state.roulette.spinning = false
@@ -1854,6 +1948,193 @@ io.on('connection', (socket) => {
   socket.on('impostor:new-round', () => {
     state.session = createGameSession('impostor')
     broadcastState()
+  })
+
+  // =========================================================================
+  // GAME F: PREGUNTADOS (4 CATEGORÍAS EN VIVO: TV + 11 CELULARES)
+  // =========================================================================
+
+  socket.on('preguntados:set-duration', ({ duration } = {}) => {
+    const preg = state.session?.preguntados
+    if (!preg) return
+    if (duration === 15 || duration === 20 || duration === 30) {
+      preg.duration = duration
+      if (preg.phase === 'category') {
+        preg.secondsLeft = duration
+      }
+      broadcastState()
+    }
+  })
+
+  socket.on('preguntados:pick-category', ({ category, random } = {}) => {
+    const preg = state.session?.preguntados
+    if (!preg) return
+
+    const chosenCategory =
+      !random && PREGUNTADOS_CATEGORIES.includes(category)
+        ? category
+        : PREGUNTADOS_CATEGORIES[Math.floor(Math.random() * PREGUNTADOS_CATEGORIES.length)]
+
+    const used = new Set(state.usedIds.preguntados || [])
+    const inCategory = PREGUNTADOS_QUESTIONS.filter((q) => q.category === chosenCategory)
+    const unusedInCategory = inCategory.filter((q) => !used.has(q.id))
+    const pool = unusedInCategory.length > 0 ? unusedInCategory : inCategory
+    const picked = pool[Math.floor(Math.random() * pool.length)]
+    if (!picked) return
+
+    if (!Array.isArray(state.usedIds.preguntados)) {
+      state.usedIds.preguntados = []
+    }
+    if (!state.usedIds.preguntados.includes(picked.id)) {
+      state.usedIds.preguntados.push(picked.id)
+    }
+
+    preg.selectedCategory = chosenCategory
+    preg.question = picked
+    preg.phase = 'question'
+    preg.secondsLeft = preg.duration
+    preg.timerRunning = true
+    preg.questionStartedAt = Date.now()
+    preg.answersByPlayer = {}
+    preg.results = []
+    preg.fastestPlayerId = null
+    preg.awarded = false
+
+    emitSfx({ type: 'card-flip' })
+    broadcastState(true)
+  })
+
+  socket.on('preguntados:answer', ({ optionIndex, playerId } = {}, ack) => {
+    const preg = state.session?.preguntados
+    if (!preg || preg.phase !== 'question' || !preg.question) {
+      ack?.({ ok: false, error: 'La pregunta ya cerró.' })
+      return
+    }
+    const senderId = playerId || socketToPlayerId.get(socket.id)
+    if (!senderId) {
+      ack?.({ ok: false, error: 'Jugador no identificado.' })
+      return
+    }
+    if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) {
+      ack?.({ ok: false, error: 'Opción inválida.' })
+      return
+    }
+    if (preg.answersByPlayer[senderId]) {
+      ack?.({ ok: false, error: 'Ya respondiste esta pregunta.' })
+      return
+    }
+
+    preg.answersByPlayer[senderId] = {
+      optionIndex,
+      answeredAt: Date.now(),
+    }
+    emitSfx({ type: 'key' })
+    ack?.({ ok: true })
+
+    const onlinePlayers = state.players.filter((p) => p.online)
+    const allOnlineAnswered =
+      onlinePlayers.length >= 2 && onlinePlayers.every((p) => Boolean(preg.answersByPlayer[p.id]))
+
+    if (allOnlineAnswered) {
+      finalizePreguntadosQuestion(false)
+    } else {
+      broadcastState()
+    }
+  })
+
+  socket.on('preguntados:reveal', () => {
+    const preg = state.session?.preguntados
+    if (!preg || preg.phase !== 'question') return
+    finalizePreguntadosQuestion(false)
+  })
+
+  socket.on('preguntados:apply-scores', ({ nextAction = 'next' } = {}) => {
+    const preg = state.session?.preguntados
+    if (!preg || preg.phase !== 'reveal') return
+
+    const savedDuration = preg.duration || 20
+
+    if (!preg.awarded) {
+      const pointsByPlayer = new Map(preg.results.map((r) => [r.playerId, r.points]))
+      let historyLabel = 'Preguntados'
+      let historyPoints = 0
+
+      if (state.mode === 'teams' && state.teams.length > 0) {
+        const activeTeamIdx = state.currentTurnIndex % state.teams.length
+        const teamDeltas = []
+        state.teams = state.teams.map((t, idx) => {
+          const teamDelta = t.playerIds.reduce((sum, pid) => sum + (pointsByPlayer.get(pid) || 0), 0)
+          if (teamDelta > 0) teamDeltas.push({ name: t.name, delta: teamDelta })
+          const nextPlayerIndex =
+            idx === activeTeamIdx && t.playerIds.length > 0
+              ? (t.currentPlayerIndex + 1) % t.playerIds.length
+              : t.currentPlayerIndex
+          return {
+            ...t,
+            score: t.score + teamDelta,
+            currentPlayerIndex: nextPlayerIndex,
+          }
+        })
+        teamDeltas.sort((a, b) => b.delta - a.delta)
+        if (teamDeltas.length > 0) {
+          const topDelta = teamDeltas[0].delta
+          const topTeams = teamDeltas.filter((td) => td.delta === topDelta)
+          historyLabel = topTeams.map((td) => td.name).join(' y ')
+          historyPoints = topDelta
+        }
+        state.currentTurnIndex = (state.currentTurnIndex + 1) % state.teams.length
+      } else {
+        let bestDelta = 0
+        const winners = []
+        state.players = state.players.map((p) => {
+          const delta = pointsByPlayer.get(p.id) || 0
+          if (delta > bestDelta) {
+            bestDelta = delta
+            winners.length = 0
+            winners.push(`${p.icon} ${p.name}`)
+          } else if (delta > 0 && delta === bestDelta) {
+            winners.push(`${p.icon} ${p.name}`)
+          }
+          return { ...p, score: p.score + delta }
+        })
+        if (bestDelta > 0) {
+          historyLabel = winners.join(', ')
+          historyPoints = bestDelta
+        }
+        state.currentTurnIndex = (state.currentTurnIndex + 1) % Math.max(1, state.players.length)
+      }
+
+      preg.awarded = true
+      state.roundsPlayed += 1
+      if (historyPoints > 0) {
+        state.history = [
+          {
+            id: `hist-${Date.now()}`,
+            gameId: 'preguntados',
+            winnerName: historyLabel,
+            points: historyPoints,
+            timestamp: Date.now(),
+          },
+          ...state.history.slice(0, 29),
+        ]
+      }
+    }
+
+    if (nextAction === 'hub') {
+      state.screen = 'hub'
+      state.activeGame = null
+      state.session = null
+      state.roulette.selectedGame = null
+      state.roulette.spinning = false
+    } else {
+      const fresh = createGameSession('preguntados')
+      fresh.preguntados.duration = savedDuration
+      fresh.preguntados.secondsLeft = savedDuration
+      state.session = fresh
+    }
+
+    emitSfx({ type: 'card-flip' })
+    broadcastState(true)
   })
 
   // --- Disconnect Cleanup (keep claimed=true for instant auto-reconnect on phone wake) ---

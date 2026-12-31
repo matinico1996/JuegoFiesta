@@ -1,0 +1,650 @@
+[
+  {
+    "id": "pr-01",
+    "category": "Deportes",
+    "question": "¿En qué estadio se jugó la final del Mundial Qatar 2022 donde Argentina venció a Francia?",
+    "options": ["Estadio Lusail", "Estadio Al Bayt", "Estadio Khalifa", "Estadio 974"],
+    "correctIndex": 0,
+    "fact": "El 18 de diciembre de 2022 en el Estadio Lusail, Argentina ganó su tercera estrella por penales."
+  },
+  {
+    "id": "pr-02",
+    "category": "Deportes",
+    "question": "¿Quién metió el último penal de la tanda ante Francia para consagrar a Argentina campeón en Qatar 2022?",
+    "options": ["Julián Álvarez", "Gonzalo Montiel", "Leandro Paredes", "Lautaro Martínez"],
+    "correctIndex": 1,
+    "fact": "Gonzalo 'Cachete' Montiel definió al palo izquierdo de Lloris y desató la locura en todo el país."
+  },
+  {
+    "id": "pr-03",
+    "category": "Deportes",
+    "question": "¿Con qué franquicia de la NBA ganó Manu Ginóbili sus 4 anillos de campeón?",
+    "options": ["Los Angeles Lakers", "Miami Heat", "San Antonio Spurs", "Chicago Bulls"],
+    "correctIndex": 2,
+    "fact": "Manu ganó los títulos de 2003, 2005, 2007 y 2014 con los Spurs, que retiraron su camiseta número 20."
+  },
+  {
+    "id": "pr-04",
+    "category": "Deportes",
+    "question": "¿En qué año ganó Juan Martín del Potro el US Open derrotando a Roger Federer en la final?",
+    "options": ["2007", "2009", "2011", "2013"],
+    "correctIndex": 1,
+    "fact": "En septiembre de 2009, 'Delpo' venció a Federer en cinco sets en Nueva York con apenas 20 años."
+  },
+  {
+    "id": "pr-05",
+    "category": "Deportes",
+    "question": "¿Cuántos campeonatos mundiales de Fórmula 1 ganó Juan Manuel Fangio?",
+    "options": ["3", "4", "5", "6"],
+    "correctIndex": 2,
+    "fact": "El 'Chueco' de Balcarce ganó 5 títulos (1951, 1954, 1955, 1956 y 1957), récord que duró 46 años."
+  },
+  {
+    "id": "pr-06",
+    "category": "Deportes",
+    "question": "¿En qué Juegos Olímpicos la Generación Dorada del básquet argentino ganó la medalla de oro?",
+    "options": ["Sídney 2000", "Atenas 2004", "Beijing 2008", "Londres 2012"],
+    "correctIndex": 1,
+    "fact": "En Atenas 2004 Argentina venció al Dream Team de EE. UU. en semis y a Italia en la final."
+  },
+  {
+    "id": "pr-07",
+    "category": "Deportes",
+    "question": "¿Cuál fue el rival de Argentina en la final del Mundial de México 1986?",
+    "options": ["Italia", "Países Bajos", "Alemania Federal", "Inglaterra"],
+    "correctIndex": 2,
+    "fact": "Argentina ganó 3-2 a Alemania Federal en el Estadio Azteca con goles de Brown, Valdano y Burruchaga."
+  },
+  {
+    "id": "pr-08",
+    "category": "Deportes",
+    "question": "¿Qué club argentino tiene el récord de haber ganado 7 Copas Libertadores?",
+    "options": ["Boca Juniors", "River Plate", "Independiente", "Estudiantes de La Plata"],
+    "correctIndex": 2,
+    "fact": "Independiente es el 'Rey de Copas' con 7 Libertadores, invicto en todas las finales que disputó."
+  },
+  {
+    "id": "pr-09",
+    "category": "Deportes",
+    "question": "¿Qué famosa jugadora de Las Leonas fue elegida 8 veces Mejor Jugadora del Mundo por la FIH?",
+    "options": ["Noel Barrionuevo", "Luciana Aymar", "Delfina Merino", "Agustina Albertario"],
+    "correctIndex": 1,
+    "fact": "'Lucha' Aymar es considerada la mejor jugadora de hockey sobre césped de toda la historia."
+  },
+  {
+    "id": "pr-10",
+    "category": "Deportes",
+    "question": "¿Con qué escudería debutó Franco Colapinto en la Fórmula 1 en 2024?",
+    "options": ["Alpine", "Williams", "Haas", "Sauber"],
+    "correctIndex": 1,
+    "fact": "Colapinto debutó en Monza con Williams, devolviendo un piloto argentino a la F1 tras 23 años."
+  },
+  {
+    "id": "pr-11",
+    "category": "Deportes",
+    "question": "¿En qué año ganó Argentina su primera y única Copa Davis de tenis?",
+    "options": ["2008", "2011", "2016", "2018"],
+    "correctIndex": 2,
+    "fact": "En noviembre de 2016 en Zagreb, Argentina le dio vuelta la serie 3-2 a Croacia."
+  },
+  {
+    "id": "pr-12",
+    "category": "Deportes",
+    "question": "¿Qué boxeador argentino fue campeón mundial mediano durante casi 7 años invicto en la década del 70?",
+    "options": ["Nicolino Locche", "Carlos Monzón", "Sergio 'Maravilla' Martínez", "Marcos 'Chino' Maidana"],
+    "correctIndex": 1,
+    "fact": "Carlos Monzón defendió exitosamente el título mundial mediano 14 veces consecutivas."
+  },
+  {
+    "id": "pr-13",
+    "category": "Deportes",
+    "question": "¿Cuántos jugadores por equipo hay dentro de la cancha al mismo tiempo en un partido de rugby XV?",
+    "options": ["11", "13", "15", "18"],
+    "correctIndex": 2,
+    "fact": "El rugby union tradicional se juega con 15 jugadores titulares por equipo."
+  },
+  {
+    "id": "pr-14",
+    "category": "Deportes",
+    "question": "¿Cuál fue el último torneo que ganó la Selección Argentina antes de la Copa América 2021 (cortando 28 años de sequía)?",
+    "options": ["Mundial 1986", "Copa América 1993", "Copa Confederaciones 1992", "Copa América 1991"],
+    "correctIndex": 1,
+    "fact": "La Copa América de Ecuador 1993 con Alfio Basile había sido el último título mayor hasta el Maracanazo de 2021."
+  },
+  {
+    "id": "pr-15",
+    "category": "Deportes",
+    "question": "¿Cuántos Balones de Oro ganó Lionel Messi en total?",
+    "options": ["6", "7", "8", "9"],
+    "correctIndex": 2,
+    "fact": "Messi es el máximo ganador histórico del Balón de Oro con 8 trofeos."
+  },
+  {
+    "id": "pr-16",
+    "category": "Deportes",
+    "question": "¿A quién le hizo Diego Maradona el 'Gol del Siglo' en México 1986?",
+    "options": ["Bélgica", "Inglaterra", "Uruguay", "Alemania"],
+    "correctIndex": 1,
+    "fact": "El 22 de junio de 1986 contra Inglaterra, apenas 4 minutos después de 'La Mano de Dios'."
+  },
+  {
+    "id": "pr-17",
+    "category": "Deportes",
+    "question": "¿Cuál es la tenista argentina que ganó el US Open en 1990 y llegó al puesto 3 del ranking mundial?",
+    "options": ["Paola Suárez", "Gisela Dulko", "Gabriela Sabatini", "Mercedes Paz"],
+    "correctIndex": 2,
+    "fact": "Gabriela Sabatini derrotó a Steffi Graf en la final del US Open 1990."
+  },
+  {
+    "id": "pr-18",
+    "category": "Deportes",
+    "question": "¿En qué país se disputó el Mundial de Fútbol de 1978, el primero que ganó Argentina?",
+    "options": ["Uruguay", "Argentina", "Brasil", "Chile"],
+    "correctIndex": 1,
+    "fact": "Se jugó en Argentina y la final se definió 3-1 frente a Países Bajos en el Estadio Monumental."
+  },
+  {
+    "id": "pr-19",
+    "category": "Deportes",
+    "question": "¿Qué jugador metió el gol de la final de la Copa América 2021 contra Brasil en el Maracaná?",
+    "options": ["Lionel Messi", "Lautaro Martínez", "Ángel Di María", "Rodrigo De Paul"],
+    "correctIndex": 2,
+    "fact": "Ángel Di María definió por encima de Ederson tras un pase largo impecable de Rodrigo De Paul."
+  },
+  {
+    "id": "pr-20",
+    "category": "Deportes",
+    "question": "¿Cuánto dura un tiempo reglamentario en un partido oficial de básquet FIBA?",
+    "options": ["4 cuartos de 10 minutos", "4 cuartos de 12 minutos", "2 tiempos de 20 minutos", "3 tiempos de 15 minutos"],
+    "correctIndex": 0,
+    "fact": "En FIBA (incluidos Juegos Olímpicos y Mundiales) son 4 cuartos de 10 minutos; en la NBA son de 12."
+  },
+
+  {
+    "id": "pr-21",
+    "category": "Historia",
+    "question": "¿En qué ciudad y año se declaró formalmente la Independencia Argentina?",
+    "options": ["Buenos Aires, 1810", "San Miguel de Tucumán, 1816", "Santa Fe, 1853", "Rosario, 1812"],
+    "correctIndex": 1,
+    "fact": "El 9 de julio de 1816 en la Casa de Tucumán se firmó el Acta de la Independencia."
+  },
+  {
+    "id": "pr-22",
+    "category": "Historia",
+    "question": "¿A orillas de qué río izó Manuel Belgrano por primera vez la Bandera Argentina en 1812?",
+    "options": ["Río de la Plata", "Río Uruguay", "Río Paraná", "Río Salado"],
+    "correctIndex": 2,
+    "fact": "Fue el 27 de febrero de 1812 en las barrancas del Río Paraná, en la actual ciudad de Rosario."
+  },
+  {
+    "id": "pr-23",
+    "category": "Historia",
+    "question": "¿Cuál fue el primer presidente constitucional de la Nación Argentina (1854-1860)?",
+    "options": ["Bernardino Rivadavia", "Justo José de Urquiza", "Bartolomé Mitre", "Domingo F. Sarmiento"],
+    "correctIndex": 1,
+    "fact": "Urquiza asumió tras la sanción de la Constitución Nacional de 1853; Rivadavia había sido presidente de las Provincias Unidas en 1826."
+  },
+  {
+    "id": "pr-24",
+    "category": "Historia",
+    "question": "¿En qué año cayó el Muro de Berlín?",
+    "options": ["1985", "1989", "1991", "1993"],
+    "correctIndex": 1,
+    "fact": "El Muro de Berlín cayó la noche del 9 de noviembre de 1989 tras 28 años dividiendo la ciudad."
+  },
+  {
+    "id": "pr-25",
+    "category": "Historia",
+    "question": "¿En qué año llegó el ser humano por primera vez a la Luna con el Apolo 11?",
+    "options": ["1965", "1969", "1971", "1973"],
+    "correctIndex": 1,
+    "fact": "El 20 de julio de 1969 Neil Armstrong pisó la superficie lunar."
+  },
+  {
+    "id": "pr-26",
+    "category": "Historia",
+    "question": "¿Qué tres países sudamericanos liberó principalmente la campaña del General José de San Martín?",
+    "options": ["Argentina, Chile y Perú", "Argentina, Uruguay y Paraguay", "Argentina, Bolivia y Ecuador", "Chile, Perú y Colombia"],
+    "correctIndex": 0,
+    "fact": "Tras el Cruce de los Andes, San Martín aseguró la independencia de Chile y proclamó la de Perú en 1821."
+  },
+  {
+    "id": "pr-27",
+    "category": "Historia",
+    "question": "¿En qué año se inauguró la Línea A del Subte de Buenos Aires, la primera de Latinoamérica?",
+    "options": ["1898", "1913", "1928", "1936"],
+    "correctIndex": 1,
+    "fact": "Se inauguró el 1 de diciembre de 1913 uniendo Plaza de Mayo con Plaza Miserere."
+  },
+  {
+    "id": "pr-28",
+    "category": "Historia",
+    "question": "¿Quién fue el médico argentino pionero que realizó el primer bypass coronario programado en 1967?",
+    "options": ["Bernardo Houssay", "René Favaloro", "Luis Federico Leloir", "César Milstein"],
+    "correctIndex": 1,
+    "fact": "El Dr. René Favaloro revolucionó la cirugía cardiovascular en la Clínica de Cleveland y fundó su fundación en Argentina."
+  },
+  {
+    "id": "pr-29",
+    "category": "Historia",
+    "question": "¿Cuántos argentinos ganaron el Premio Nobel en disciplinas científicas (Medicina y Química)?",
+    "options": ["1", "2", "3", "5"],
+    "correctIndex": 2,
+    "fact": "Tres científicos (Houssay, Leloir y Milstein), más dos Premios Nobel de la Paz (Saavedra Lamas y Pérez Esquivel), sumando 5 en total."
+  },
+  {
+    "id": "pr-30",
+    "category": "Historia",
+    "question": "¿Qué día y año se inauguró el Obelisco de Buenos Aires?",
+    "options": ["25 de mayo de 1910", "23 de mayo de 1936", "9 de julio de 1945", "12 de octubre de 1922"],
+    "correctIndex": 1,
+    "fact": "El arquitecto Alberto Prebisch lo diseñó para el cuarto centenario de la primera fundación de Buenos Aires y se construyó en apenas 31 días."
+  },
+  {
+    "id": "pr-31",
+    "category": "Historia",
+    "question": "¿Quién presidió la Primera Junta de Gobierno el 25 de mayo de 1810?",
+    "options": ["Mariano Moreno", "Cornelio Saavedra", "Manuel Belgrano", "Juan José Castelli"],
+    "correctIndex": 1,
+    "fact": "Cornelio Saavedra fue el presidente de la Primera Junta; Mariano Moreno y Juan José Paso fueron sus secretarios."
+  },
+  {
+    "id": "pr-32",
+    "category": "Historia",
+    "question": "¿En qué año se sancionó en Argentina la ley de voto femenino?",
+    "options": ["1912", "1932", "1947", "1955"],
+    "correctIndex": 2,
+    "fact": "La Ley 13.010 se promulgó el 23 de septiembre de 1947 y las mujeres votaron por primera vez a nivel nacional en 1951."
+  },
+  {
+    "id": "pr-33",
+    "category": "Historia",
+    "question": "¿En qué año terminó la Segunda Guerra Mundial?",
+    "options": ["1942", "1944", "1945", "1947"],
+    "correctIndex": 2,
+    "fact": "Finalizó en 1945, en mayo en Europa y en septiembre en el Pacífico."
+  },
+  {
+    "id": "pr-34",
+    "category": "Historia",
+    "question": "¿Qué imperio antiguo construyó la ciudadela de Machu Picchu en Perú?",
+    "options": ["Azteca", "Maya", "Inca", "Olmeca"],
+    "correctIndex": 2,
+    "fact": "Machu Picchu fue construida en el siglo XV durante el reinado del emperador inca Pachacútec."
+  },
+  {
+    "id": "pr-35",
+    "category": "Historia",
+    "question": "¿Quién compuso la letra del Himno Nacional Argentino?",
+    "options": ["Blas Parera", "Vicente López y Planes", "Esteban Echeverría", "José Hernández"],
+    "correctIndex": 1,
+    "fact": "Vicente López y Planes escribió la letra y Blas Parera compuso la música en 1813."
+  },
+  {
+    "id": "pr-36",
+    "category": "Historia",
+    "question": "¿En qué año regresó la democracia a la Argentina con la asunción de Raúl Alfonsín?",
+    "options": ["1981", "1982", "1983", "1985"],
+    "correctIndex": 2,
+    "fact": "Raúl Alfonsín asumió la presidencia el 10 de diciembre de 1983."
+  },
+  {
+    "id": "pr-37",
+    "category": "Historia",
+    "question": "¿En qué año se hundió el transatlántico RMS Titanic?",
+    "options": ["1908", "1912", "1916", "1920"],
+    "correctIndex": 1,
+    "fact": "Se hundió la madrugada del 15 de abril de 1912 tras chocar con un iceberg en el Atlántico Norte."
+  },
+  {
+    "id": "pr-38",
+    "category": "Historia",
+    "question": "¿Qué histórica batalla de 1813 fue el único combate librado por el Regimiento de Granaderos a Caballo en suelo argentino?",
+    "options": ["Batalla de Tucumán", "Combate de San Lorenzo", "Batalla de Chacabuco", "Batalla de Caseros"],
+    "correctIndex": 1,
+    "fact": "El Combate de San Lorenzo ocurrió el 3 de febrero de 1813 en Santa Fe, donde el sargento Cabral salvó a San Martín."
+  },
+  {
+    "id": "pr-39",
+    "category": "Historia",
+    "question": "¿Qué antigua civilización inventó el papiro y construyó las pirámides de Guiza?",
+    "options": ["Grecia", "Mesopotamia", "Egipto", "Roma"],
+    "correctIndex": 2,
+    "fact": "La Gran Pirámide de Keops en Guiza es la única de las Siete Maravillas del Mundo Antiguo que sigue en pie."
+  },
+  {
+    "id": "pr-40",
+    "category": "Historia",
+    "question": "¿En qué año comenzó a regir la moneda Peso Convertible (1 a 1 con el dólar) en Argentina?",
+    "options": ["1989", "1991", "1992", "1995"],
+    "correctIndex": 2,
+    "fact": "La Ley de Convertibilidad fue en abril de 1991 (con Australes) y el nuevo Peso entró en vigencia el 1 de enero de 1992."
+  },
+
+  {
+    "id": "pr-41",
+    "category": "Cine y Cultura General",
+    "question": "¿Cuáles fueron las dos películas argentinas que ganaron el Premio Oscar a Mejor Película Extranjera?",
+    "options": [
+      "La historia oficial y El secreto de sus ojos",
+      "Nueve Reinas y Relatos Salvajes",
+      "El secreto de sus ojos y Argentina, 1985",
+      "Esperando la carroza y La historia oficial"
+    ],
+    "correctIndex": 0,
+    "fact": "La historia oficial ganó en 1986 y El secreto de sus ojos (de Campanella) ganó en 2010."
+  },
+  {
+    "id": "pr-42",
+    "category": "Cine y Cultura General",
+    "question": "¿Quién dirigió la película argentina 'Relatos Salvajes' (2014)?",
+    "options": ["Juan José Campanella", "Damián Szifron", "Fabián Bielinsky", "Santiago Mitre"],
+    "correctIndex": 1,
+    "fact": "Damián Szifron, también creador de Los Simuladores, dirigió las 6 historias de Relatos Salvajes."
+  },
+  {
+    "id": "pr-43",
+    "category": "Cine y Cultura General",
+    "question": "¿Cuál es el país más grande del mundo por superficie territorial?",
+    "options": ["Canadá", "China", "Estados Unidos", "Rusia"],
+    "correctIndex": 3,
+    "fact": "Rusia abarca más de 17 millones de km² y atraviesa 11 husos horarios."
+  },
+  {
+    "id": "pr-44",
+    "category": "Cine y Cultura General",
+    "question": "¿Qué personaje interpreta Ricardo Darín en la película 'Nueve Reinas'?",
+    "options": ["Juan", "Marcos", "Benjamín Espósito", "Simón Fisher"],
+    "correctIndex": 1,
+    "fact": "Darín interpreta al estafador Marcos junto a Gastón Pauls en el papel de Juan."
+  },
+  {
+    "id": "pr-45",
+    "category": "Cine y Cultura General",
+    "question": "¿Cuál es el planeta más grande del Sistema Solar?",
+    "options": ["Saturno", "Neptuno", "Júpiter", "Urano"],
+    "correctIndex": 2,
+    "fact": "Júpiter es tan grande que podrían caber más de 1.300 planetas Tierra dentro de él."
+  },
+  {
+    "id": "pr-46",
+    "category": "Cine y Cultura General",
+    "question": "¿Qué famoso historietista argentino creó a Mafalda?",
+    "options": ["Roberto Fontanarrosa", "Quino (Joaquín Lavado)", "Caloi", "Nik"],
+    "correctIndex": 1,
+    "fact": "Quino publicó a Mafalda por primera vez en 1964 y se tradujo a más de 30 idiomas."
+  },
+  {
+    "id": "pr-47",
+    "category": "Cine y Cultura General",
+    "question": "¿Cómo se llama el auto deportivo que viaja en el tiempo en 'Volver al Futuro'?",
+    "options": ["Ford Mustang", "DeLorean DMC-12", "Chevrolet Camaro", "Pontiac Firebird"],
+    "correctIndex": 1,
+    "fact": "El Doc Brown convierte un DeLorean DMC-12 en máquina del tiempo usando un condensador de flujo."
+  },
+  {
+    "id": "pr-48",
+    "category": "Cine y Cultura General",
+    "question": "¿Cuál es el elemento químico representado por el símbolo 'Au' en la tabla periódica?",
+    "options": ["Plata", "Aluminio", "Oro", "Argón"],
+    "correctIndex": 2,
+    "fact": "'Au' viene del latín 'aurum', que significa oro."
+  },
+  {
+    "id": "pr-49",
+    "category": "Cine y Cultura General",
+    "question": "¿En qué provincia argentina se encuentra el glaciar Perito Moreno?",
+    "options": ["Tierra del Fuego", "Chubut", "Santa Cruz", "Río Negro"],
+    "correctIndex": 2,
+    "fact": "Está ubicado en el Parque Nacional Los Glaciares, cerca de El Calafate, en Santa Cruz."
+  },
+  {
+    "id": "pr-50",
+    "category": "Cine y Cultura General",
+    "question": "¿Qué actor interpreta a Tony Stark / Iron Man en el Universo Cinematográfico de Marvel?",
+    "options": ["Chris Evans", "Robert Downey Jr.", "Mark Ruffalo", "Chris Hemsworth"],
+    "correctIndex": 1,
+    "fact": "Robert Downey Jr. inició el MCU con Iron Man en 2008."
+  },
+  {
+    "id": "pr-51",
+    "category": "Cine y Cultura General",
+    "question": "¿Cuál es la capital de Australia?",
+    "options": ["Sídney", "Melbourne", "Canberra", "Brisbane"],
+    "correctIndex": 2,
+    "fact": "Mucha gente piensa en Sídney, pero Canberra fue elegida capital en 1908 como punto intermedio con Melbourne."
+  },
+  {
+    "id": "pr-52",
+    "category": "Cine y Cultura General",
+    "question": "¿Cuál es la película más taquillera de la historia del cine (sin ajustar por inflación)?",
+    "options": ["Titanic", "Avengers: Endgame", "Avatar", "Star Wars: El despertar de la Fuerza"],
+    "correctIndex": 2,
+    "fact": "Avatar (2009), de James Cameron, supera los 2.900 millones de dólares en recaudación mundial."
+  },
+  {
+    "id": "pr-53",
+    "category": "Cine y Cultura General",
+    "question": "¿Qué órgano del cuerpo humano produce la insulina?",
+    "options": ["Hígado", "Páncreas", "Riñón", "Bazo"],
+    "correctIndex": 1,
+    "fact": "El páncreas libera insulina para regular los niveles de glucosa en sangre."
+  },
+  {
+    "id": "pr-54",
+    "category": "Cine y Cultura General",
+    "question": "¿Quién pintó el famoso cuadro 'La noche estrellada'?",
+    "options": ["Pablo Picasso", "Claude Monet", "Vincent van Gogh", "Salvador Dalí"],
+    "correctIndex": 2,
+    "fact": "Van Gogh la pintó en 1889 desde la ventana de su habitación en Saint-Rémy-de-Provence."
+  },
+  {
+    "id": "pr-55",
+    "category": "Cine y Cultura General",
+    "question": "¿En qué película de Disney aparecen los personajes Timón y Pumba?",
+    "options": ["Aladdín", "El Rey León", "El Libro de la Selva", "Tarzán"],
+    "correctIndex": 1,
+    "fact": "Timón (suricata) y Pumba (jabalí) le enseñan a Simba su filosofía 'Hakuna Matata'."
+  },
+  {
+    "id": "pr-56",
+    "category": "Cine y Cultura General",
+    "question": "¿Cuál es el océano más grande y profundo de la Tierra?",
+    "options": ["Atlántico", "Índico", "Pacífico", "Ártico"],
+    "correctIndex": 2,
+    "fact": "El Pacífico cubre alrededor de un tercio de la superficie terrestre e incluye la Fosa de las Marianas."
+  },
+  {
+    "id": "pr-57",
+    "category": "Cine y Cultura General",
+    "question": "¿Cómo se llama el villano principal de la saga de películas de 'Harry Potter'?",
+    "options": ["Sauron", "Lord Voldemort", "Grindelwald", "Draco Malfoy"],
+    "correctIndex": 1,
+    "fact": "Su nombre real de nacimiento era Tom Marvolo Riddle."
+  },
+  {
+    "id": "pr-58",
+    "category": "Cine y Cultura General",
+    "question": "¿Qué banda de rock argentino lanzó el mítico álbum 'Canción Animal' en 1990?",
+    "options": ["Patricio Rey y sus Redonditos de Ricota", "Soda Stereo", "Sumo", "Divididos"],
+    "correctIndex": 1,
+    "fact": "Canción Animal incluye clásicos eternos como 'De música ligera' y 'Té para tres'."
+  },
+  {
+    "id": "pr-59",
+    "category": "Cine y Cultura General",
+    "question": "¿Cuántos colores tiene tradicionalmente el arcoíris?",
+    "options": ["5", "6", "7", "8"],
+    "correctIndex": 2,
+    "fact": "Rojo, naranja, amarillo, verde, azul, añil (índigo) y violeta."
+  },
+  {
+    "id": "pr-60",
+    "category": "Cine y Cultura General",
+    "question": "¿En qué país nació la pizza moderna tal como la conocemos hoy?",
+    "options": ["Estados Unidos", "Italia", "Argentina", "Grecia"],
+    "correctIndex": 1,
+    "fact": "Nació en Nápoles, Italia, especialmente con la creación de la pizza Margherita en el siglo XIX."
+  },
+
+  {
+    "id": "pr-61",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué diva argentina inmortalizó la frase «Si querés llorar, llorá»?",
+    "options": ["Susana Giménez", "Moria Casán", "Mirtha Legrand", "Carmen Barbieri"],
+    "correctIndex": 1,
+    "fact": "Moria Casán la popularizó en su ciclo 'A la cama con Moria' y se volvió un lema eterno."
+  },
+  {
+    "id": "pr-62",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Quién hizo famosa la frase «Lo dejo a tu criterio» en la televisión argentina?",
+    "options": ["Wanda Nara", "Karina Jelinek", "Pampita", "Luciana Salazar"],
+    "correctIndex": 1,
+    "fact": "Karina Jelinek respondía así ante cualquier pregunta picante y hasta registró la frase."
+  },
+  {
+    "id": "pr-63",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Quién gritó «¡Basta chicos!» y popularizó «¡Maiameee!»?",
+    "options": ["Guido Süller", "Ricardo Fort", "Alex Caniggia", "Jacobo Winograd"],
+    "correctIndex": 1,
+    "fact": "El Comandante Ricardo Fort dejó decenas de frases imborrables en la cultura pop argentina."
+  },
+  {
+    "id": "pr-64",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué famoso estilista gritó en medio de un tumulto «¡No me peguen, soy Giordano!»?",
+    "options": ["Fabio Cuggini", "Roberto Giordano", "Rubén Orlando", "Leo Paparella"],
+    "correctIndex": 1,
+    "fact": "Ocurrió en 1995 en la cancha de Boca y se convirtió en una de las citas más repetidas del país."
+  },
+  {
+    "id": "pr-65",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué conductora repite cada fin de semana «Como te ven te tratan; si te ven mal, te maltratan»?",
+    "options": ["Susana Giménez", "Mirtha Legrand", "Georgina Barbarossa", "Mariana Fabbiani"],
+    "correctIndex": 1,
+    "fact": "Es la clásica despedida de 'La Chiqui' en sus legendarios almuerzos y cenas."
+  },
+  {
+    "id": "pr-66",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué personaje televisivo popularizó «Billetera mata galán»?",
+    "options": ["Jacobo Winograd", "Ricardo Fort", "Guillermo Cóppola", "Jorge Rial"],
+    "correctIndex": 0,
+    "fact": "Jacobo Winograd acuñó 'Billetera mata galán' y 'Chizito' en los programas de espectáculos de los 90 y 2000."
+  },
+  {
+    "id": "pr-67",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué figura preguntó al aire «¿Vivo?» cuando una invitada le habló de haber hallado un dinosaurio?",
+    "options": ["Moria Casán", "Susana Giménez", "Mirtha Legrand", "Florencia de la V"],
+    "correctIndex": 1,
+    "fact": "Uno de los bloopers más recordados y queridos de Susana Giménez en vivo."
+  },
+  {
+    "id": "pr-68",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué actor y humorista inmortalizó «¡A comerla!» y «Hermosa mañana, ¿verdad?»?",
+    "options": ["Diego Capusotto", "Guillermo Francella", "Jorge Guinzburg", "Luis Brandoni"],
+    "correctIndex": 1,
+    "fact": "Guillermo Francella popularizó '¡A comerla!' en Poné a Francella y 'Hermosa mañana, ¿verdad?' en Extermineitors."
+  },
+  {
+    "id": "pr-69",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿En qué película argentina un personaje se indigna diciendo «Tres empanadas... ¡qué miseria, che!»?",
+    "options": ["Nueve Reinas", "Esperando la Carroza", "El hijo de la novia", "Plata Quemada"],
+    "correctIndex": 1,
+    "fact": "Lo dice Antonio Musicardi (Luis Brandoni) al descubrir lo que le dieron de comer a Mamá Cora."
+  },
+  {
+    "id": "pr-70",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué conductor argentino despide históricamente su programa con «¡Chau, chau, chau, chaaau!»?",
+    "options": ["Santiago del Moro", "Marcelo Tinelli", "Guido Kaczka", "Marley"],
+    "correctIndex": 1,
+    "fact": "Marcelo Tinelli impuso el '¡Buenas noches, América!' y el '¡Chau, chau, chau, chau!' desde Videomatch."
+  },
+  {
+    "id": "pr-71",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué conductor popularizó la muletilla «Está mal, pero no tan mal»?",
+    "options": ["Darío Barassi", "Guido Kaczka", "Iván de Pineda", "Beto Casella"],
+    "correctIndex": 1,
+    "fact": "Guido Kaczka convirtió esa frase en un meme nacional durante sus programas de juegos."
+  },
+  {
+    "id": "pr-72",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué personaje de 'Los Simuladores' siempre pedía «¿Fuego tiene?» antes de cerrar un operativo?",
+    "options": ["Pablo Lamponne", "Emilio Ravenna", "Mario Santos", "Gabriel Medina"],
+    "correctIndex": 2,
+    "fact": "Mario Santos (Federico D'Elía) siempre encendía su habano pidiéndole fuego a la víctima o cliente."
+  },
+  {
+    "id": "pr-73",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿A quién le dijo Lionel Messi «¿Qué mirás, bobo? Andá pa' allá» en Qatar 2022?",
+    "options": ["Kylian Mbappé", "Wout Weghorst", "Louis van Gaal", "Virgil van Dijk"],
+    "correctIndex": 1,
+    "fact": "Se lo dijo al delantero neerlandés Wout Weghorst en plena entrevista post-partido en cuartos de final."
+  },
+  {
+    "id": "pr-74",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué frase clásica decía Pepe Argento cuando entraba a la zapatería o sufría en casa?",
+    "options": ["¡Pedazo de boludo! / ¡Cafecito!", "¡Se viene el estallido!", "¡Qué papelón!", "¡Esto es un escándalo!"],
+    "correctIndex": 0,
+    "fact": "El '¡Cafecito!' y las quejas de Pepe Argento (Guillermo Francella) en Casados con Hijos son infaltables."
+  },
+  {
+    "id": "pr-75",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Quién dijo la célebre frase «¡Que la sigan chupando!» en conferencia de prensa en 2009?",
+    "options": ["Carlos Bilardo", "Diego Maradona", "Alfio Basile", "Ricardo Caruso Lombardi"],
+    "correctIndex": 1,
+    "fact": "Diego Maradona lo lanzó en la conferencia de prensa en Montevideo tras clasificar al Mundial 2010."
+  },
+  {
+    "id": "pr-76",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué frase le dijo Moria Casán a sus críticos definiéndose como «un...»?",
+    "options": ["Un tanque australiano", "Un decorado", "Una lengua karateca", "Un huracán"],
+    "correctIndex": 2,
+    "fact": "Moria se autodenominó 'La One' y 'lengua karateca', además de 'el decorado se calla'."
+  },
+  {
+    "id": "pr-77",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Quién dijo la célebre frase «¡Mamá, cortaste toda la loooz!» en el reality de su vida?",
+    "options": ["Alex Caniggia", "Ricardo Fort", "Mariano de la Canal", "Tomasito Süller"],
+    "correctIndex": 1,
+    "fact": "Ricardo Fort le gritó a su mamá Marta cuando metió el cuchillo en la tostadora y saltó la térmica."
+  },
+  {
+    "id": "pr-78",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué famoso periodista deportivo popularizó la frase «¿De qué planeta viniste?» al relatar a Maradona?",
+    "options": ["Mariano Closs", "Víctor Hugo Morales", "Enrique Macaya Márquez", "Sebastián Vignolo"],
+    "correctIndex": 1,
+    "fact": "Víctor Hugo Morales inmortalizó 'Barrilete cósmico, ¿de qué planeta viniste?' en el Mundial 1986."
+  },
+  {
+    "id": "pr-79",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué personaje de la farándula repetía «¡Alta llanta!» y «¡Barats!»?",
+    "options": ["Alex Caniggia", "El Polaco", "L-Gante", "Fede Bal"],
+    "correctIndex": 0,
+    "fact": "Alex Caniggia popularizó 'barats', 'la high society' y 'siempre al top'."
+  },
+  {
+    "id": "pr-80",
+    "category": "Frases de la TV y Farándula Argentina",
+    "question": "¿Qué frase inmortalizó el personaje de 'El Tano Pasman' viendo a River en 2011?",
+    "options": ["¡No puede ser, estamos en la B!", "¡Noooo, noooo, pegale al arco!", "¡Andá a la cancha, bobo!", "¡La pelota no se mancha!"],
+    "correctIndex": 0,
+    "fact": "El video casero del Tano Pasman mirando la promoción River-Belgrano se volvió uno de los virales más famosos de Argentina."
+  }
+]

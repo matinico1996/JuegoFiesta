@@ -3,8 +3,15 @@ import type { CienRound } from '../data/cienArgentinos'
 import type { ImpostorCategory, ImpostorWord } from '../data/impostor'
 import type { MimicaCard } from '../data/mimica'
 import type { PictionaryPrompt } from '../data/pictionary'
+import type { PreguntadosCategory, PreguntadosQuestion } from '../data/preguntados'
 
-export type GameId = 'cien-argentinos' | 'ahorcado' | 'pictionary' | 'mimica' | 'impostor'
+export type GameId =
+  | 'cien-argentinos'
+  | 'ahorcado'
+  | 'pictionary'
+  | 'mimica'
+  | 'impostor'
+  | 'preguntados'
 
 export type TournamentMode = 'teams' | 'individual'
 
@@ -37,6 +44,7 @@ export interface UsedContentIds {
   pictionary: string[]
   mimica: string[]
   impostor: string[]
+  preguntados: string[]
 }
 
 export interface RoundHistoryEntry {
@@ -184,6 +192,33 @@ export interface ImpostorSession {
   awarded: boolean
 }
 
+export interface PreguntadosAnswerRecord {
+  optionIndex: number
+  answeredAt: number
+}
+
+export interface PreguntadosPlayerResult {
+  playerId: string
+  optionIndex: number | null
+  correct: boolean
+  isFastest: boolean
+  points: number
+}
+
+export interface PreguntadosSession {
+  phase: 'category' | 'question' | 'reveal'
+  selectedCategory: PreguntadosCategory | null
+  question: PreguntadosQuestion | null
+  duration: number
+  secondsLeft: number
+  timerRunning: boolean
+  questionStartedAt: number | null
+  answersByPlayer: Record<string, PreguntadosAnswerRecord>
+  results: PreguntadosPlayerResult[]
+  fastestPlayerId: string | null
+  awarded: boolean
+}
+
 export interface ActiveGameSession {
   gameId: GameId
   cien?: CienSession
@@ -191,6 +226,7 @@ export interface ActiveGameSession {
   pictionary?: PictionarySession
   mimica?: MimicaSession
   impostor?: ImpostorSession
+  preguntados?: PreguntadosSession
 }
 
 export interface TournamentState {
@@ -270,7 +306,7 @@ export const GAMES_META: Record<GameId, GameMeta> = {
     bgTint: 'rgba(34, 211, 238, 0.14)',
     badgeBg: 'bg-cyan-400/15 text-cyan-300 border-cyan-400/35',
     rulesSummary:
-      'Elegí dificultad en secreto en tu celu, dibujá con el dedo y todos ven el trazo en vivo en la TV.',
+      'Elegí dificultad en secreto, dibujá con el dedo en la TV y el resto compite por acertar entre 6 opciones en su celu.',
   },
   mimica: {
     id: 'mimica',
@@ -287,12 +323,23 @@ export const GAMES_META: Record<GameId, GameMeta> = {
     id: 'impostor',
     title: 'El Impostor',
     shortTitle: 'El Impostor',
-    subtitle: 'Pistas de una palabra, engaño y votación secreta',
+    subtitle: 'Palabras similares, pistas sueltas y votación secreta',
     accent: '#EF4444',
     bgTint: 'rgba(239, 68, 68, 0.16)',
     badgeBg: 'bg-red-500/20 text-red-300 border-red-500/45',
     rulesSummary:
-      'Todos reciben una palabra secreta en su celular salvo 1 o 2 impostores. Den pistas, debatan y descubran quién miente.',
+      'Inocentes reciben una palabra y el Impostor una diferente pero similar. Den pistas de 1 palabra y descubran quién miente.',
+  },
+  preguntados: {
+    id: 'preguntados',
+    title: 'Preguntados',
+    shortTitle: 'Preguntados',
+    subtitle: 'Trivia en vivo: Deportes, Historia, Cine y Farándula',
+    accent: '#3B82F6',
+    bgTint: 'rgba(59, 130, 246, 0.16)',
+    badgeBg: 'bg-blue-500/20 text-blue-300 border-blue-400/45',
+    rulesSummary:
+      'Todos responden a la vez desde su celular (A, B, C o D) en Deportes, Historia, Cine/Cultura y Frases de TV Argentina.',
   },
 }
 

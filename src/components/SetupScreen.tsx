@@ -110,8 +110,9 @@ export function SetupScreen({
             <span className="font-semibold text-amber-300">100 Argentinos</span>,{' '}
             <span className="font-semibold text-emerald-300">Ahorcado</span>,{' '}
             <span className="font-semibold text-cyan-300">Pictionary</span>,{' '}
-            <span className="font-semibold text-pink-300">Mímica</span> y{' '}
-            <span className="font-semibold text-red-400">El Impostor</span>.
+            <span className="font-semibold text-pink-300">Mímica</span>,{' '}
+            <span className="font-semibold text-red-400">El Impostor</span> y{' '}
+            <span className="font-semibold text-blue-400">Preguntados</span>.
           </p>
         </div>
 

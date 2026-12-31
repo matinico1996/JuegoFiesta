@@ -11,6 +11,7 @@ import { CienArgentinosGame } from './components/games/CienArgentinosGame'
 import { ImpostorGame } from './components/games/ImpostorGame'
 import { MimicaGame } from './components/games/MimicaGame'
 import { PictionaryGame } from './components/games/PictionaryGame'
+import { PreguntadosGame } from './components/games/PreguntadosGame'
 import { MandoApp } from './components/mando/MandoApp'
 import type { GameId, NetworkInfo, TournamentState } from './types/game'
 import { launchConfetti } from './utils/confetti'
@@ -43,7 +44,7 @@ export default function App() {
     }
 
     const onTimerTick = (payload: {
-      gameId: 'pictionary' | 'mimica' | 'impostor'
+      gameId: 'pictionary' | 'mimica' | 'impostor' | 'preguntados'
       secondsLeft: number
       timerRunning: boolean
     }) => {
@@ -84,6 +85,19 @@ export default function App() {
                 ...prev.session.impostor,
                 debateSecondsLeft: payload.secondsLeft,
                 debateTimerRunning: payload.timerRunning,
+              },
+            },
+          }
+        }
+        if (payload.gameId === 'preguntados' && prev.session.preguntados) {
+          return {
+            ...prev,
+            session: {
+              ...prev.session,
+              preguntados: {
+                ...prev.session.preguntados,
+                secondsLeft: payload.secondsLeft,
+                timerRunning: payload.timerRunning,
               },
             },
           }
@@ -318,6 +332,10 @@ export default function App() {
 
         {state.screen === 'game' && state.activeGame === 'impostor' && (
           <ImpostorGame state={state} />
+        )}
+
+        {state.screen === 'game' && state.activeGame === 'preguntados' && (
+          <PreguntadosGame state={state} />
         )}
 
         {state.screen === 'podium' && (

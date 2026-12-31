@@ -13,6 +13,7 @@ import { MandoCienController } from './MandoCienController'
 import { MandoImpostorController } from './MandoImpostorController'
 import { MandoMimicaController } from './MandoMimicaController'
 import { MandoPictionaryController } from './MandoPictionaryController'
+import { MandoPreguntadosController } from './MandoPreguntadosController'
 import { MobileHeader } from './MobileHeader'
 
 interface MandoAppProps {
@@ -336,6 +337,9 @@ export function MandoApp({ state, connected }: MandoAppProps) {
         )}
         {state.screen === 'game' && state.activeGame === 'impostor' && (
           <MandoImpostorController state={state} player={myPlayer} />
+        )}
+        {state.screen === 'game' && state.activeGame === 'preguntados' && (
+          <MandoPreguntadosController state={state} player={myPlayer} />
         )}
 
         {/* VIEW 4: PODIUM ON PHONE (STAYS LINKED FOR REMATCH!) */}
