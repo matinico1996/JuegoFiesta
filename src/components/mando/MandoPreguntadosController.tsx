@@ -1,5 +1,4 @@
 import {
-  ArrowRight,
   CheckCircle2,
   Clock,
   RotateCcw,
@@ -212,28 +211,23 @@ export function MandoPreguntadosController({ state, player }: MandoPreguntadosCo
       </div>
 
       {canAnswer ? (
-        <div className="space-y-2.5">
-          <button
-            type="button"
-            onClick={() => socket.emit('preguntados:apply-scores', { nextAction: 'next' })}
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-blue-400 to-cyan-400 py-4 font-display text-lg font-black text-slate-950 shadow-xl active:scale-95"
-          >
-            <ArrowRight className="h-5 w-5" />
-            <span>Otra pregunta (al azar)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => socket.emit('preguntados:apply-scores', { nextAction: 'hub' })}
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-amber-400/45 bg-amber-400/15 py-3.5 font-display text-base font-black text-amber-200 active:scale-95"
-          >
-            <RotateCcw className="h-4 w-4" />
-            <span>Volver a la Ruleta</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => socket.emit('preguntados:apply-scores')}
+          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-yellow-400 py-4 font-display text-lg font-black text-slate-950 shadow-xl active:scale-95"
+        >
+          <RotateCcw className="h-5 w-5" />
+          <span>
+            {typeof session.autoReturnSeconds === 'number'
+              ? `Volviendo a la Ruleta (${session.autoReturnSeconds}s)`
+              : 'Volver a la Ruleta'}
+          </span>
+        </button>
       ) : (
-        <p className="text-center text-xs text-slate-400">
-          Esperando la siguiente jugada en la TV...
+        <p className="text-center text-xs font-bold text-amber-200">
+          {typeof session.autoReturnSeconds === 'number'
+            ? `Volviendo a la Ruleta en ${session.autoReturnSeconds}s...`
+            : 'Volviendo a la Ruleta...'}
         </p>
       )}
     </div>

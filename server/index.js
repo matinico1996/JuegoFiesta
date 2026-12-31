@@ -634,6 +634,7 @@ function drawRandomPreguntadosQuestion(duration = 20) {
       pointsEarned: 0,
       awarded: false,
       turnAdvanced: false,
+      autoReturnSeconds: null,
     },
   }
 }
@@ -657,6 +658,17 @@ function advancePreguntadosTurn() {
   preg.turnAdvanced = true
 }
 
+function returnPreguntadosToHub() {
+  advancePreguntadosTurn()
+  state.screen = 'hub'
+  state.activeGame = null
+  state.session = null
+  state.roulette.selectedGame = null
+  state.roulette.spinning = false
+  emitSfx({ type: 'card-flip' })
+  broadcastState(true)
+}
+
 function resolvePreguntadosAnswer({ optionIndex = null, senderId = null, fromTimeout = false }) {
   const preg = state.session?.preguntados
   if (!preg || !preg.question || preg.phase !== 'question') return
@@ -673,6 +685,7 @@ function resolvePreguntadosAnswer({ optionIndex = null, senderId = null, fromTim
   preg.wasCorrect = wasCorrect
   preg.pointsEarned = points
   preg.phase = 'reveal'
+  preg.autoReturnSeconds = 4
 
   if (!preg.awarded) {
     let historyLabel = 'Preguntados'
@@ -788,20 +801,34 @@ setInterval(() => {
     }
   }
 
-  if (state.session.preguntados && state.session.preguntados.timerRunning) {
+  if (state.session.preguntados) {
     const preg = state.session.preguntados
-    if (preg.secondsLeft <= 1) {
-      resolvePreguntadosAnswer({ fromTimeout: true })
-    } else {
-      preg.secondsLeft -= 1
-      if (preg.secondsLeft <= 10 && preg.secondsLeft > 0) {
-        emitSfx({ type: 'tick', secondsLeft: preg.secondsLeft })
+    if (preg.timerRunning) {
+      if (preg.secondsLeft <= 1) {
+        resolvePreguntadosAnswer({ fromTimeout: true })
+      } else {
+        preg.secondsLeft -= 1
+        if (preg.secondsLeft <= 10 && preg.secondsLeft > 0) {
+          emitSfx({ type: 'tick', secondsLeft: preg.secondsLeft })
+        }
+        io.emit('timer:tick', {
+          gameId: 'preguntados',
+          secondsLeft: preg.secondsLeft,
+          timerRunning: preg.timerRunning,
+        })
       }
-      io.emit('timer:tick', {
-        gameId: 'preguntados',
-        secondsLeft: preg.secondsLeft,
-        timerRunning: preg.timerRunning,
-      })
+    } else if (preg.phase === 'reveal' && typeof preg.autoReturnSeconds === 'number') {
+      if (preg.autoReturnSeconds <= 1) {
+        returnPreguntadosToHub()
+      } else {
+        preg.autoReturnSeconds -= 1
+        io.emit('timer:tick', {
+          gameId: 'preguntados',
+          secondsLeft: preg.secondsLeft,
+          timerRunning: false,
+          autoReturnSeconds: preg.autoReturnSeconds,
+        })
+      }
     }
   }
 }, 1000)
@@ -2108,25 +2135,10 @@ io.on('connection', (socket) => {
     resolvePreguntadosAnswer({ fromTimeout: true })
   })
 
-  socket.on('preguntados:apply-scores', ({ nextAction = 'next' } = {}) => {
+  socket.on('preguntados:apply-scores', () => {
     const preg = state.session?.preguntados
     if (!preg) return
-
-    const savedDuration = preg.duration || 20
-    advancePreguntadosTurn()
-
-    if (nextAction === 'hub') {
-      state.screen = 'hub'
-      state.activeGame = null
-      state.session = null
-      state.roulette.selectedGame = null
-      state.roulette.spinning = false
-    } else {
-      state.session = drawRandomPreguntadosQuestion(savedDuration)
-    }
-
-    emitSfx({ type: 'card-flip' })
-    broadcastState(true)
+    returnPreguntadosToHub()
   })
 
   // --- Disconnect Cleanup (keep claimed=true for instant auto-reconnect on phone wake) ---

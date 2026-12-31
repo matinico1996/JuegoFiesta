@@ -1,5 +1,4 @@
 import {
-  ArrowRight,
   Brain,
   Check,
   CheckCircle2,
@@ -309,24 +308,22 @@ export function PreguntadosGame({ state }: PreguntadosGameProps) {
               </p>
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-6 flex flex-col items-center justify-center gap-2.5">
               <button
                 type="button"
-                onClick={() => socket.emit('preguntados:apply-scores', { nextAction: 'next' })}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-400 to-cyan-400 px-7 py-4 font-display text-xl font-black text-slate-950 shadow-xl transition hover:brightness-110 active:scale-95"
-              >
-                <ArrowRight className="h-6 w-6" />
-                <span>Otra pregunta (categoría al azar)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => socket.emit('preguntados:apply-scores', { nextAction: 'hub' })}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-amber-400/45 bg-amber-400/15 px-6 py-4 font-display text-lg font-black text-amber-200 transition hover:bg-amber-400/25 active:scale-95"
+                onClick={() => socket.emit('preguntados:apply-scores')}
+                className="inline-flex cursor-pointer items-center gap-2.5 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-yellow-400 px-8 py-4 font-display text-xl font-black text-slate-950 shadow-xl transition hover:brightness-110 active:scale-95"
               >
                 <RotateCcw className="h-5 w-5" />
-                <span>Volver a la Ruleta</span>
+                <span>
+                  {typeof session.autoReturnSeconds === 'number'
+                    ? `Volviendo a la Ruleta en ${session.autoReturnSeconds}s...`
+                    : 'Volver a la Ruleta'}
+                </span>
               </button>
+              <span className="text-xs font-bold text-slate-400">
+                Tocá el botón si querés volver al instante
+              </span>
             </div>
           </>
         )}

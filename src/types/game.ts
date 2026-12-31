@@ -223,6 +223,7 @@ export interface PreguntadosSession {
   pointsEarned: number
   awarded: boolean
   turnAdvanced?: boolean
+  autoReturnSeconds?: number | null
 }
 
 export interface ActiveGameSession {

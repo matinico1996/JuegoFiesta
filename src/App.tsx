@@ -47,6 +47,7 @@ export default function App() {
       gameId: 'pictionary' | 'mimica' | 'impostor' | 'preguntados'
       secondsLeft: number
       timerRunning: boolean
+      autoReturnSeconds?: number | null
     }) => {
       setState((prev) => {
         if (!prev?.session) return prev
@@ -98,6 +99,10 @@ export default function App() {
                 ...prev.session.preguntados,
                 secondsLeft: payload.secondsLeft,
                 timerRunning: payload.timerRunning,
+                autoReturnSeconds:
+                  payload.autoReturnSeconds !== undefined
+                    ? payload.autoReturnSeconds
+                    : prev.session.preguntados.autoReturnSeconds,
               },
             },
           }
