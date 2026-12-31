@@ -1,6 +1,8 @@
+import { Sparkles, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { PodiumScreen } from './components/PodiumScreen'
+import { QrModal } from './components/QrModal'
 import { RouletteHub } from './components/RouletteHub'
 import { SetupScreen } from './components/SetupScreen'
 import { TopBar } from './components/TopBar'
@@ -8,242 +10,230 @@ import { AhorcadoGame } from './components/games/AhorcadoGame'
 import { CienArgentinosGame } from './components/games/CienArgentinosGame'
 import { MimicaGame } from './components/games/MimicaGame'
 import { PictionaryGame } from './components/games/PictionaryGame'
-import type { GameId, TournamentState, UsedContentIds } from './types/game'
+import { MandoApp } from './components/mando/MandoApp'
+import type { GameId, NetworkInfo, TournamentState } from './types/game'
+import { launchConfetti } from './utils/confetti'
+import { getSocket } from './utils/socket'
 import { soundEngine } from './utils/sound'
-import {
-  clearTournamentState,
-  createInitialTournamentState,
-  loadTournamentState,
-  saveTournamentState,
-} from './utils/storage'
+
+function isMandoRoute(): boolean {
+  if (typeof window === 'undefined') return false
+  return window.location.pathname.toLowerCase().startsWith('/mando')
+}
 
 export default function App() {
-  const [state, setState] = useState<TournamentState>(() => loadTournamentState())
+  const isMando = isMandoRoute()
+  const socket = getSocket()
+
+  const [state, setState] = useState<TournamentState | null>(null)
+  const [connected, setConnected] = useState<boolean>(socket.connected)
+  const [networkInfo, setNetworkInfo] = useState<NetworkInfo | null>(null)
+  const [showQrModal, setShowQrModal] = useState(false)
   const [showResetDialog, setShowResetDialog] = useState(false)
   const [showFinishDialog, setShowFinishDialog] = useState(false)
 
-  // Sync mute state with Web Audio engine
+  // Subscribe to authoritative server state + timer ticks + Web Audio SFX events
   useEffect(() => {
-    soundEngine.setMuted(state.muted)
-  }, [state.muted])
+    const onConnect = () => setConnected(true)
+    const onDisconnect = () => setConnected(false)
 
-  // Persist tournament state to localStorage on every update
-  useEffect(() => {
-    saveTournamentState(state)
-  }, [state])
+    const onStateSync = (nextState: TournamentState) => {
+      setState(nextState)
+    }
 
-  // Always start at top when navigating between screens or games
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
-  }, [state.screen, state.activeGame])
-
-  const handleUpdateSetup = useCallback((patch: Partial<TournamentState>) => {
-    setState((prev) => ({ ...prev, ...patch }))
-  }, [])
-
-  const handleToggleMute = useCallback(() => {
-    setState((prev) => ({ ...prev, muted: !prev.muted }))
-  }, [])
-
-  const handleStartTournament = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      screen: 'hub',
-      activeGame: null,
-      players: prev.players.map((p) => ({ ...p, name: p.name.trim() || p.name })),
-      teams: prev.teams.map((t) => ({ ...t, name: t.name.trim() || t.name })),
-    }))
-    soundEngine.playCorrect()
-  }, [])
-
-  const handleLaunchGame = useCallback((gameId: GameId) => {
-    setState((prev) => ({
-      ...prev,
-      screen: 'game',
-      activeGame: gameId,
-    }))
-  }, [])
-
-  const handleGoToHub = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      screen: 'hub',
-      activeGame: null,
-    }))
-  }, [])
-
-  const handleSelectTurnIndex = useCallback((index: number) => {
-    setState((prev) => ({ ...prev, currentTurnIndex: index }))
-  }, [])
-
-  const handleCycleTurn = useCallback(() => {
-    setState((prev) => {
-      const count = prev.mode === 'teams' ? prev.teams.length : prev.players.length
-      if (count === 0) return prev
-      return {
-        ...prev,
-        currentTurnIndex: (prev.currentTurnIndex + 1) % count,
-      }
-    })
-  }, [])
-
-  const handleRotateTeamPlayer = useCallback((teamId: string) => {
-    setState((prev) => ({
-      ...prev,
-      teams: prev.teams.map((t) =>
-        t.id === teamId && t.playerIds.length > 0
-          ? { ...t, currentPlayerIndex: (t.currentPlayerIndex + 1) % t.playerIds.length }
-          : t
-      ),
-    }))
-  }, [])
-
-  const handleMarkUsed = useCallback((bank: keyof UsedContentIds, itemId: string) => {
-    setState((prev) => {
-      if (prev.usedIds[bank].includes(itemId)) return prev
-      return {
-        ...prev,
-        usedIds: {
-          ...prev.usedIds,
-          [bank]: [...prev.usedIds[bank], itemId],
-        },
-      }
-    })
-  }, [])
-
-  const handleResetDeck = useCallback((bank: keyof UsedContentIds) => {
-    setState((prev) => ({
-      ...prev,
-      usedIds: {
-        ...prev.usedIds,
-        [bank]: [],
-      },
-    }))
-  }, [])
-
-  const handleAwardPoints = useCallback(
-    (targetId: string, points: number, returnToHub: boolean) => {
+    const onTimerTick = (payload: {
+      gameId: 'pictionary' | 'mimica'
+      secondsLeft: number
+      timerRunning: boolean
+    }) => {
       setState((prev) => {
-        const gameId = prev.activeGame ?? 'cien-argentinos'
-        let winnerName = 'Jugador'
-
-        if (prev.mode === 'teams') {
-          const activeTeamIdx = prev.currentTurnIndex % Math.max(1, prev.teams.length)
-          const nextTeams = prev.teams.map((t, idx) => {
-            const isTarget = t.id === targetId
-            if (isTarget) winnerName = t.name
-            // Advance fair player rotation for the team whose turn just occurred
-            const nextPlayerIndex =
-              idx === activeTeamIdx && t.playerIds.length > 0
-                ? (t.currentPlayerIndex + 1) % t.playerIds.length
-                : t.currentPlayerIndex
-
-            return {
-              ...t,
-              score: isTarget ? t.score + points : t.score,
-              currentPlayerIndex: nextPlayerIndex,
-            }
-          })
-
-          const nextHistory =
-            points > 0
-              ? [
-                  {
-                    id: `hist-${Date.now()}`,
-                    gameId,
-                    winnerName,
-                    points,
-                    timestamp: Date.now(),
-                  },
-                  ...prev.history.slice(0, 29),
-                ]
-              : prev.history
-
+        if (!prev?.session) return prev
+        if (payload.gameId === 'pictionary' && prev.session.pictionary) {
           return {
             ...prev,
-            teams: nextTeams,
-            currentTurnIndex: (prev.currentTurnIndex + 1) % Math.max(1, prev.teams.length),
-            roundsPlayed: prev.roundsPlayed + 1,
-            history: nextHistory,
-            screen: returnToHub ? 'hub' : prev.screen,
-            activeGame: returnToHub ? null : prev.activeGame,
+            session: {
+              ...prev.session,
+              pictionary: {
+                ...prev.session.pictionary,
+                secondsLeft: payload.secondsLeft,
+                timerRunning: payload.timerRunning,
+              },
+            },
           }
         }
-
-        // Individual mode
-        const nextPlayers = prev.players.map((p) => {
-          if (p.id === targetId) {
-            winnerName = p.name
-            return { ...p, score: p.score + points }
+        if (payload.gameId === 'mimica' && prev.session.mimica) {
+          return {
+            ...prev,
+            session: {
+              ...prev.session,
+              mimica: {
+                ...prev.session.mimica,
+                secondsLeft: payload.secondsLeft,
+                timerRunning: payload.timerRunning,
+              },
+            },
           }
-          return p
-        })
-
-        const nextHistory =
-          points > 0
-            ? [
-                {
-                  id: `hist-${Date.now()}`,
-                  gameId,
-                  winnerName,
-                  points,
-                  timestamp: Date.now(),
-                },
-                ...prev.history.slice(0, 29),
-              ]
-            : prev.history
-
-        return {
-          ...prev,
-          players: nextPlayers,
-          currentTurnIndex: (prev.currentTurnIndex + 1) % Math.max(1, prev.players.length),
-          roundsPlayed: prev.roundsPlayed + 1,
-          history: nextHistory,
-          screen: returnToHub ? 'hub' : prev.screen,
-          activeGame: returnToHub ? null : prev.activeGame,
         }
+        return prev
       })
+    }
+
+    const onSfx = (evt: {
+      type: string
+      secondsLeft?: number
+      confetti?: 'normal' | 'grand' | null
+    }) => {
+      // Play audio & confetti on the TV view only
+      if (isMando) return
+      switch (evt.type) {
+        case 'correct':
+          soundEngine.playCorrect()
+          break
+        case 'wrong':
+          soundEngine.playWrong()
+          break
+        case 'card-flip':
+          soundEngine.playCardFlip()
+          break
+        case 'key':
+          soundEngine.playKeyPress()
+          break
+        case 'tick':
+          soundEngine.playTickTock(evt.secondsLeft ?? 5)
+          break
+        case 'time-up':
+          soundEngine.playTimeUp()
+          break
+        case 'victory':
+          soundEngine.playVictory()
+          break
+        case 'buzzer-win':
+          soundEngine.playBuzzerWin()
+          break
+      }
+      if (evt.confetti === 'grand') launchConfetti('grand')
+      else if (evt.confetti === 'normal') launchConfetti('normal')
+    }
+
+    socket.on('connect', onConnect)
+    socket.on('disconnect', onDisconnect)
+    socket.on('state:sync', onStateSync)
+    socket.on('timer:tick', onTimerTick)
+    socket.on('sfx:event', onSfx)
+
+    return () => {
+      socket.off('connect', onConnect)
+      socket.off('disconnect', onDisconnect)
+      socket.off('state:sync', onStateSync)
+      socket.off('timer:tick', onTimerTick)
+      socket.off('sfx:event', onSfx)
+    }
+  }, [socket, isMando])
+
+  // Fetch local LAN IP for QR code on the TV view
+  useEffect(() => {
+    if (isMando) return
+    fetch('/api/network-info')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: NetworkInfo | null) => {
+        if (data) setNetworkInfo(data)
+      })
+      .catch(() => {
+        // Fallback silently if offline/dev
+      })
+  }, [isMando])
+
+  // Keep Web Audio engine mute synced
+  useEffect(() => {
+    if (state) {
+      soundEngine.setMuted(state.muted)
+    }
+  }, [state?.muted])
+
+  // Reset scroll to top on screen/game transitions
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+  }, [state?.screen, state?.activeGame])
+
+  // TV action emitters
+  const handleUpdateSetup = useCallback(
+    (patch: Partial<TournamentState>) => {
+      socket.emit('host:update-setup', patch)
     },
-    []
+    [socket]
   )
 
-  const handleReplaySamePlayers = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      screen: 'hub',
-      activeGame: null,
-      currentTurnIndex: 0,
-      roundsPlayed: 0,
-      history: [],
-      players: prev.players.map((p) => ({ ...p, score: 0 })),
-      teams: prev.teams.map((t) => ({ ...t, score: 0, currentPlayerIndex: 0 })),
-      usedIds: {
-        cienArgentinos: [],
-        ahorcado: [],
-        pictionary: [],
-        mimica: [],
-      },
-    }))
-  }, [])
+  const handleToggleMute = useCallback(() => {
+    if (!state) return
+    socket.emit('host:update-setup', { muted: !state.muted })
+  }, [socket, state])
 
-  const handleConfirmFullReset = useCallback(() => {
-    setShowResetDialog(false)
-    clearTournamentState()
-    setState((prev) => ({
-      ...createInitialTournamentState(),
-      muted: prev.muted,
-    }))
-  }, [])
+  const handleShuffleTeams = useCallback(() => socket.emit('host:shuffle-teams'), [socket])
+  const handleRerollAllIcons = useCallback(() => socket.emit('host:reroll-all-icons'), [socket])
+  const handleReleasePlayer = useCallback(
+    (playerId: string) => socket.emit('player:release', { playerId }),
+    [socket]
+  )
+  const handleStartTournament = useCallback(() => socket.emit('host:start-tournament'), [socket])
+  const handleGoToHub = useCallback(() => socket.emit('host:go-to-hub'), [socket])
+  const handleSelectTurn = useCallback(
+    (index: number) => socket.emit('host:select-turn', { index }),
+    [socket]
+  )
+  const handleCycleTurn = useCallback(() => socket.emit('host:cycle-turn'), [socket])
+  const handleRotateTeamPlayer = useCallback(
+    (teamId: string) => socket.emit('host:rotate-team-player', { teamId }),
+    [socket]
+  )
+  const handleSpinRequest = useCallback(() => socket.emit('roulette:spin'), [socket])
+  const handleSpinComplete = useCallback(
+    (spinId: number) => socket.emit('roulette:spin-complete', { spinId }),
+    [socket]
+  )
+  const handleLaunchGame = useCallback(
+    (gameId: GameId) => socket.emit('game:launch', { gameId }),
+    [socket]
+  )
+  const handleReplaySamePlayers = useCallback(
+    () => socket.emit('host:replay-same-players'),
+    [socket]
+  )
 
   const handleConfirmFinish = useCallback(() => {
     setShowFinishDialog(false)
-    setState((prev) => ({
-      ...prev,
-      screen: 'podium',
-      activeGame: null,
-    }))
-  }, [])
+    socket.emit('host:finish-tournament')
+  }, [socket])
 
+  const handleConfirmFullReset = useCallback(() => {
+    setShowResetDialog(false)
+    socket.emit('host:reset-tournament')
+  }, [socket])
+
+  // Initial connecting splash
+  if (!state) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center px-6 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-400/20 text-amber-300">
+          {connected ? <Sparkles className="h-8 w-8" /> : <WifiOff className="h-8 w-8" />}
+        </div>
+        <h1 className="mt-4 font-display text-2xl font-black text-white">
+          Ruleta de Año Nuevo
+        </h1>
+        <p className="mt-1 text-sm text-slate-400">
+          {connected
+            ? 'Sincronizando partida en tiempo real...'
+            : 'Conectando al servidor local en el puerto 3000...'}
+        </p>
+      </div>
+    )
+  }
+
+  // ROUTE 1: /mando -> Mobile Phone Controller
+  if (isMando) {
+    return <MandoApp state={state} connected={connected} />
+  }
+
+  // ROUTE 2: / -> TV / Host View
   return (
     <div className="min-h-dvh pb-10">
       {state.screen !== 'setup' && (
@@ -251,17 +241,28 @@ export default function App() {
           state={state}
           onToggleMute={handleToggleMute}
           onGoToHub={handleGoToHub}
+          onShowQr={() => setShowQrModal(true)}
           onFinishTournament={() => setShowFinishDialog(true)}
           onRequestReset={() => setShowResetDialog(true)}
-          onSelectTurnIndex={handleSelectTurnIndex}
+          onSelectTurnIndex={handleSelectTurn}
         />
+      )}
+
+      {!connected && (
+        <div className="bg-rose-600/90 px-4 py-2 text-center text-sm font-bold text-white">
+          Conexión perdida con el servidor local. Reconectando automáticamente...
+        </div>
       )}
 
       <main>
         {state.screen === 'setup' && (
           <SetupScreen
             state={state}
+            networkInfo={networkInfo}
             onUpdateSetup={handleUpdateSetup}
+            onShuffleTeams={handleShuffleTeams}
+            onRerollAllIcons={handleRerollAllIcons}
+            onReleasePlayer={handleReleasePlayer}
             onStartTournament={handleStartTournament}
             onToggleMute={handleToggleMute}
           />
@@ -270,6 +271,8 @@ export default function App() {
         {state.screen === 'hub' && (
           <RouletteHub
             state={state}
+            onSpinRequest={handleSpinRequest}
+            onSpinComplete={handleSpinComplete}
             onLaunchGame={handleLaunchGame}
             onRotateTeamPlayer={handleRotateTeamPlayer}
             onCycleTurn={handleCycleTurn}
@@ -277,39 +280,19 @@ export default function App() {
         )}
 
         {state.screen === 'game' && state.activeGame === 'cien-argentinos' && (
-          <CienArgentinosGame
-            state={state}
-            onMarkUsed={(id) => handleMarkUsed('cienArgentinos', id)}
-            onResetDeck={() => handleResetDeck('cienArgentinos')}
-            onAwardPoints={handleAwardPoints}
-          />
+          <CienArgentinosGame state={state} />
         )}
 
         {state.screen === 'game' && state.activeGame === 'ahorcado' && (
-          <AhorcadoGame
-            state={state}
-            onMarkUsed={(id) => handleMarkUsed('ahorcado', id)}
-            onResetDeck={() => handleResetDeck('ahorcado')}
-            onAwardPoints={handleAwardPoints}
-          />
+          <AhorcadoGame state={state} />
         )}
 
         {state.screen === 'game' && state.activeGame === 'pictionary' && (
-          <PictionaryGame
-            state={state}
-            onMarkUsed={(id) => handleMarkUsed('pictionary', id)}
-            onResetDeck={() => handleResetDeck('pictionary')}
-            onAwardPoints={handleAwardPoints}
-          />
+          <PictionaryGame state={state} />
         )}
 
         {state.screen === 'game' && state.activeGame === 'mimica' && (
-          <MimicaGame
-            state={state}
-            onMarkUsed={(id) => handleMarkUsed('mimica', id)}
-            onResetDeck={() => handleResetDeck('mimica')}
-            onAwardPoints={handleAwardPoints}
-          />
+          <MimicaGame state={state} />
         )}
 
         {state.screen === 'podium' && (
@@ -322,10 +305,20 @@ export default function App() {
         )}
       </main>
 
+      <QrModal
+        open={showQrModal}
+        networkInfo={networkInfo}
+        customIp={state.customIp}
+        players={state.players}
+        onSaveCustomIp={(ip) => handleUpdateSetup({ customIp: ip })}
+        onReleasePlayer={handleReleasePlayer}
+        onClose={() => setShowQrModal(false)}
+      />
+
       <ConfirmDialog
         open={showResetDialog}
         title="¿Reiniciar torneo desde cero?"
-        description="Se borrarán los puntajes, los equipos actuales y el historial de preguntas usadas para volver a la pantalla de configuración."
+        description="Se borrarán los puntajes, el historial de preguntas usadas y se desvincularán los celulares para volver al Lobby."
         confirmLabel="Sí, reiniciar todo"
         variant="danger"
         onConfirm={handleConfirmFullReset}
@@ -335,7 +328,7 @@ export default function App() {
       <ConfirmDialog
         open={showFinishDialog}
         title="¿Finalizar el torneo y ver el Podio?"
-        description="Pasaremos a la ceremonia de premiación de Año Nuevo con las medallas y el resumen final. Después vas a poder seguir jugando o empezar otra partida con los mismos jugadores."
+        description="Pasaremos a la premiación de Año Nuevo en la TV y los celulares. Después pueden jugar la revancha sin volver a escanear el QR."
         confirmLabel="Ir al Podio"
         variant="gold"
         onConfirm={handleConfirmFinish}

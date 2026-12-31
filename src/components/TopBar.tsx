@@ -1,5 +1,6 @@
 import {
   Disc3,
+  QrCode,
   RotateCcw,
   Sparkles,
   Trophy,
@@ -15,6 +16,7 @@ interface TopBarProps {
   state: TournamentState
   onToggleMute: () => void
   onGoToHub: () => void
+  onShowQr: () => void
   onFinishTournament: () => void
   onRequestReset: () => void
   onSelectTurnIndex: (index: number) => void
@@ -24,6 +26,7 @@ export function TopBar({
   state,
   onToggleMute,
   onGoToHub,
+  onShowQr,
   onFinishTournament,
   onRequestReset,
   onSelectTurnIndex,
@@ -47,7 +50,7 @@ export function TopBar({
   const sortedPlayers = [...state.players].sort((a, b) => b.score - a.score)
 
   return (
-    <header className="sticky top-0 z-40 border-b border-amber-400/20 bg-[#070C1A]/90 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-amber-400/20 bg-[#070C1A]/92 backdrop-blur-xl">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5 lg:flex-nowrap">
         {/* Left: Brand & Active Turn */}
         <div className="flex min-w-0 items-center gap-2.5">
@@ -72,7 +75,7 @@ export function TopBar({
             </div>
           </button>
 
-          {/* Current Turn Indicator */}
+          {/* Current Turn Indicator with Player Icon */}
           {state.screen !== 'podium' && (
             <div className="flex min-w-0 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5">
               <span
@@ -85,12 +88,14 @@ export function TopBar({
               <div className="truncate text-xs sm:text-sm">
                 <span className="text-slate-400">Turno: </span>
                 <span className="font-bold text-white">
-                  {activeTeam ? activeTeam.name : activeIndividual?.name}
+                  {activeTeam
+                    ? activeTeam.name
+                    : `${activeIndividual?.icon ?? ''} ${activeIndividual?.name ?? ''}`}
                 </span>
                 {activeTeam && activeTeamMember?.player && (
                   <span className="ml-1.5 hidden text-amber-300 md:inline">
-                    · {activeTeamMember.player.name} ({activeTeamMember.slotNumber}/
-                    {activeTeamMember.totalInTeam})
+                    · {activeTeamMember.player.icon} {activeTeamMember.player.name} (
+                    {activeTeamMember.slotNumber}/{activeTeamMember.totalInTeam})
                   </span>
                 )}
               </div>
@@ -122,7 +127,7 @@ export function TopBar({
                     className="h-2.5 w-2.5 rounded-full"
                     style={{ backgroundColor: team.color }}
                   />
-                  <span className="max-w-[115px] truncate text-sm font-bold text-slate-100">
+                  <span className="max-w-[155px] truncate text-sm font-bold text-slate-100">
                     {team.name}
                   </span>
                   <span className="font-display text-lg font-black tabular-nums text-amber-300">
@@ -135,13 +140,14 @@ export function TopBar({
         ) : (
           <div className="order-3 flex w-full items-center justify-center gap-2 lg:order-2 lg:w-auto">
             <div className="flex items-center gap-1.5 overflow-x-auto">
-              {sortedPlayers.slice(0, 4).map((p, rank) => (
+              {sortedPlayers.slice(0, 3).map((p, rank) => (
                 <div
                   key={p.id}
-                  className="flex shrink-0 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs sm:text-sm"
+                  className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs sm:text-sm"
                 >
                   <span className="font-bold text-amber-300">#{rank + 1}</span>
-                  <span className="max-w-[85px] truncate font-semibold text-white">
+                  <span>{p.icon}</span>
+                  <span className="max-w-[72px] truncate font-semibold text-white">
                     {p.name}
                   </span>
                   <span className="font-display font-extrabold tabular-nums text-amber-200">
@@ -153,7 +159,7 @@ export function TopBar({
             <button
               type="button"
               onClick={() => setShowAllIndividual((v) => !v)}
-              className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-xs font-bold text-amber-200 transition hover:bg-amber-400/20"
+              className="flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-xs font-bold text-amber-200 transition hover:bg-amber-400/20"
             >
               <Users className="h-3.5 w-3.5" />
               <span>Ver {state.players.length}</span>
@@ -161,13 +167,23 @@ export function TopBar({
           </div>
         )}
 
-        {/* Right: Global Controls */}
-        <div className="order-2 flex items-center gap-2 lg:order-3">
+        {/* Right: Global Controls including Mostrar QR */}
+        <div className="order-2 flex shrink-0 items-center gap-1.5 lg:order-3">
+          <button
+            type="button"
+            onClick={onShowQr}
+            title="Mostrar código QR para conectar celulares"
+            className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-400/10 px-3 py-2 text-xs font-bold text-cyan-200 transition hover:bg-cyan-400/20 sm:text-sm"
+          >
+            <QrCode className="h-4 w-4" />
+            <span className="hidden sm:inline">Mostrar QR</span>
+          </button>
+
           {state.screen !== 'hub' && (
             <button
               type="button"
               onClick={onGoToHub}
-              className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/15 px-3 py-2 text-sm font-bold text-amber-200 transition hover:bg-amber-400/25"
+              className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/15 px-3 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-400/25 sm:text-sm"
             >
               <Disc3 className="h-4 w-4" />
               <span>Ruleta</span>
@@ -179,25 +195,23 @@ export function TopBar({
             onClick={onToggleMute}
             aria-label={state.muted ? 'Activar sonido' : 'Silenciar sonido'}
             title={state.muted ? 'Activar sonido' : 'Silenciar sonido'}
-            className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold transition ${
+            className={`flex cursor-pointer items-center justify-center rounded-xl border p-2 text-sm font-semibold transition ${
               state.muted
                 ? 'border-rose-400/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
                 : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
             }`}
           >
             {state.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-            <span className="hidden xl:inline">{state.muted ? 'Mudo' : 'Sonido'}</span>
           </button>
 
           {state.screen !== 'podium' && (
             <button
               type="button"
               onClick={onFinishTournament}
-              className="flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-2 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-500/20 transition hover:brightness-110"
+              className="flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-2 text-xs font-extrabold text-slate-950 shadow-md shadow-amber-500/20 transition hover:brightness-110 sm:text-sm"
             >
               <Trophy className="h-4 w-4" />
-              <span className="hidden sm:inline">Finalizar Torneo</span>
-              <span className="sm:hidden">Podio</span>
+              <span className="hidden md:inline">Finalizar</span>
             </button>
           )}
 
@@ -230,7 +244,10 @@ export function TopBar({
                       : 'border-white/10 bg-white/[0.04] hover:bg-white/[0.08]'
                   }`}
                 >
-                  <span className="truncate text-sm font-semibold text-white">{p.name}</span>
+                  <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-white">
+                    <span>{p.icon}</span>
+                    <span className="truncate">{p.name}</span>
+                  </span>
                   <span className="ml-2 font-display text-base font-black tabular-nums text-amber-300">
                     {p.score}
                   </span>

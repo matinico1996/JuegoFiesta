@@ -1,127 +1,70 @@
 import {
   ArrowRight,
-  Plus,
+  Check,
+  Dices,
+  Pencil,
   Shuffle,
+  Smartphone,
   Sparkles,
-  Trash2,
   User,
   Users,
   Volume2,
   VolumeX,
+  Wifi,
 } from 'lucide-react'
-import { useState } from 'react'
+import { QRCodeSVG } from 'qrcode.react'
+import { useEffect, useState } from 'react'
 import {
   TEAM_COLOR_SWATCHES,
+  type NetworkInfo,
   type Player,
   type Team,
   type TournamentMode,
   type TournamentState,
 } from '../types/game'
-import { buildBalancedTeams } from '../utils/storage'
 
 interface SetupScreenProps {
   state: TournamentState
+  networkInfo: NetworkInfo | null
   onUpdateSetup: (patch: Partial<TournamentState>) => void
+  onShuffleTeams: () => void
+  onRerollAllIcons: () => void
+  onReleasePlayer: (playerId: string) => void
   onStartTournament: () => void
   onToggleMute: () => void
 }
 
-const SAMPLE_ARGENTINE_NAMES = [
-  'Mati',
-  'Sofi',
-  'Lucas',
-  'Cami',
-  'Nico',
-  'Valen',
-  'Fran',
-  'Juli',
-  'Tomi',
-  'Mica',
-  'Santi',
-  'Flor',
-  'Agus',
-  'Lucho',
-]
-
 export function SetupScreen({
   state,
+  networkInfo,
   onUpdateSetup,
+  onShuffleTeams,
+  onRerollAllIcons,
+  onReleasePlayer,
   onStartTournament,
   onToggleMute,
 }: SetupScreenProps) {
   const [assignmentMode, setAssignmentMode] = useState<'auto' | 'manual'>('auto')
+  const [editingIp, setEditingIp] = useState(false)
+  const [ipDraft, setIpDraft] = useState(state.customIp || networkInfo?.ip || '')
+
+  useEffect(() => {
+    setIpDraft(state.customIp || networkInfo?.ip || '')
+  }, [state.customIp, networkInfo?.ip])
 
   const players = state.players
   const teams = state.teams
-
-  const handlePlayerNameChange = (id: string, name: string) => {
-    const nextPlayers = players.map((p) => (p.id === id ? { ...p, name } : p))
-    onUpdateSetup({ players: nextPlayers })
-  }
-
-  const handleAddPlayer = () => {
-    if (players.length >= 20) return
-    const nextNum = players.length + 1
-    const newPlayer: Player = {
-      id: `p-${Date.now()}-${nextNum}`,
-      name: `Jugador ${nextNum}`,
-      score: 0,
-    }
-    const nextPlayers = [...players, newPlayer]
-    // Assign to the smallest team
-    const nextTeams = teams.map((t) => ({ ...t, playerIds: [...t.playerIds] }))
-    if (nextTeams.length > 0) {
-      let smallestIdx = 0
-      for (let i = 1; i < nextTeams.length; i++) {
-        if (nextTeams[i].playerIds.length < nextTeams[smallestIdx].playerIds.length) {
-          smallestIdx = i
-        }
-      }
-      nextTeams[smallestIdx].playerIds.push(newPlayer.id)
-    }
-    onUpdateSetup({ players: nextPlayers, teams: nextTeams })
-  }
-
-  const handleRemovePlayer = (id: string) => {
-    if (players.length <= 2) return
-    const nextPlayers = players.filter((p) => p.id !== id)
-    const nextTeams = teams.map((t) => ({
-      ...t,
-      playerIds: t.playerIds.filter((pid) => pid !== id),
-    }))
-    onUpdateSetup({ players: nextPlayers, teams: nextTeams })
-  }
-
-  const handleFillSampleNames = () => {
-    const nextPlayers = players.map((p, idx) => ({
-      ...p,
-      name: SAMPLE_ARGENTINE_NAMES[idx] ?? `Jugador ${idx + 1}`,
-    }))
-    onUpdateSetup({ players: nextPlayers })
-  }
+  const port = networkInfo?.port || 3000
+  const activeIp = (state.customIp || networkInfo?.ip || '127.0.0.1').trim()
+  const mandoUrl = `http://${activeIp}:${port}/mando`
+  const connectedCount = players.filter((p) => p.claimed).length
 
   const handleModeChange = (mode: TournamentMode) => {
-    if (mode === 'teams') {
-      const hasAllAssigned =
-        teams.length === state.teamCount &&
-        teams.reduce((acc, t) => acc + t.playerIds.length, 0) === players.length
-      onUpdateSetup({
-        mode,
-        teams: hasAllAssigned ? teams : buildBalancedTeams(players, state.teamCount, teams, false),
-      })
-    } else {
-      onUpdateSetup({ mode })
-    }
+    onUpdateSetup({ mode })
   }
 
   const handleTeamCountChange = (teamCount: 2 | 3) => {
-    const nextTeams = buildBalancedTeams(players, teamCount, teams, false)
-    onUpdateSetup({ teamCount, teams: nextTeams })
-  }
-
-  const handleShuffleTeams = () => {
-    const nextTeams = buildBalancedTeams(players, state.teamCount, teams, true)
-    onUpdateSetup({ teams: nextTeams })
+    onUpdateSetup({ teamCount })
   }
 
   const handleMovePlayerToTeam = (playerId: string, targetTeamId: string) => {
@@ -140,38 +83,35 @@ export function SetupScreen({
     onUpdateSetup({ teams: nextTeams })
   }
 
+  const handleSaveIp = () => {
+    onUpdateSetup({ customIp: ipDraft.trim() })
+    setEditingIp(false)
+  }
+
   const canStart =
-    players.length >= 2 &&
-    players.every((p) => p.name.trim().length > 0) &&
-    (state.mode === 'individual' || teams.every((t) => t.playerIds.length > 0))
+    state.mode === 'individual' || teams.every((t) => t.playerIds.length > 0)
 
   const distributionLabel =
-    state.teamCount === 2
-      ? `${Math.ceil(players.length / 2)} vs ${Math.floor(players.length / 2)}`
-      : (() => {
-          const base = Math.floor(players.length / 3)
-          const rem = players.length % 3
-          return [0, 1, 2].map((i) => base + (i < rem ? 1 : 0)).join(' · ')
-        })()
+    state.teamCount === 2 ? '6 vs 5' : '4 · 4 · 3'
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+    <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-amber-300">
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3.5 py-1 text-xs font-bold tracking-wider text-amber-300 uppercase">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>Edición Especial · Modo Fiesta</span>
+            <span>Multijugador Local Wi-Fi · 11 Celulares + TV</span>
           </div>
-          <h1 className="mt-3 font-display text-4xl font-black text-white sm:text-5xl">
+          <h1 className="mt-2.5 font-display text-4xl font-black text-white sm:text-5xl">
             Ruleta de Año Nuevo
           </h1>
-          <p className="mt-2 max-w-2xl text-base text-slate-300 sm:text-lg">
-            Cargá los nombres del grupo, elegí la modalidad y girá la ruleta para jugar a{' '}
-            <span className="font-semibold text-amber-300">100 Argentinos Dicen</span>,{' '}
+          <p className="mt-1.5 max-w-2xl text-base text-slate-300">
+            Escaneá el QR con tu celular, elegí tu nombre y preparate para jugar en vivo a{' '}
+            <span className="font-semibold text-amber-300">100 Argentinos</span>,{' '}
             <span className="font-semibold text-emerald-300">Ahorcado</span>,{' '}
             <span className="font-semibold text-cyan-300">Pictionary</span> y{' '}
-            <span className="font-semibold text-rose-300">Dígalo con Mímica</span>.
+            <span className="font-semibold text-rose-300">Mímica</span>.
           </p>
         </div>
 
@@ -189,256 +129,337 @@ export function SetupScreen({
         </button>
       </div>
 
-      {/* Main 2-column layout */}
-      <div className="mt-8 grid gap-6 lg:grid-cols-12">
-        {/* Column 1: Players list (default 11) */}
-        <section className="party-card rounded-3xl p-5 sm:p-6 lg:col-span-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-display text-2xl font-bold text-white">
-                Jugadores ({players.length})
-              </h2>
-              <p className="text-sm text-slate-400">
-                Preparado para 11 personas (podés sumar o quitar)
-              </p>
+      {/* Main Grid: QR + 11 Connected Cards (left) & Mode/Teams Config (right) */}
+      <div className="mt-6 grid gap-6 lg:grid-cols-12">
+        {/* Left: Giant QR Code + 11 Fixed Player Cards */}
+        <section className="party-card-gold flex flex-col gap-5 rounded-3xl p-5 sm:p-6 lg:col-span-6">
+          {/* QR & URL Header */}
+          <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
+            <div className="shrink-0 rounded-3xl bg-white p-3.5 shadow-2xl">
+              <QRCodeSVG value={mandoUrl} size={172} level="M" includeMargin={false} />
             </div>
-            <button
-              type="button"
-              onClick={handleFillSampleNames}
-              className="cursor-pointer rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-white/10"
-            >
-              Nombres de ejemplo
-            </button>
-          </div>
 
-          <div className="mt-4 grid max-h-[430px] grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-1">
-            {players.map((player, index) => (
-              <div
-                key={player.id}
-                className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0A1124]/80 px-3 py-2 focus-within:border-amber-400/60"
-              >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-400/15 font-display text-sm font-bold text-amber-300">
-                  {index + 1}
+            <div className="min-w-0 flex-1 text-center sm:text-left">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-400/10 px-3 py-1 text-xs font-extrabold text-emerald-300">
+                <Smartphone className="h-3.5 w-3.5" />
+                <span>
+                  {connectedCount} de {players.length} celulares vinculados
                 </span>
-                <input
-                  type="text"
-                  value={player.name}
-                  onChange={(e) => handlePlayerNameChange(player.id, e.target.value)}
-                  placeholder={`Jugador ${index + 1}`}
-                  aria-label={`Nombre del jugador ${index + 1}`}
-                  maxLength={24}
-                  className="w-full bg-transparent text-base font-semibold text-white placeholder:text-slate-500 focus:outline-none"
-                />
-                {players.length > 2 && (
-                  <button
-                    type="button"
-                    onClick={() => handleRemovePlayer(player.id)}
-                    aria-label={`Quitar a ${player.name}`}
-                    className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/20 hover:text-rose-300"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
               </div>
-            ))}
+              <h2 className="mt-2 font-display text-2xl font-black text-white">
+                Escaneá para entrar
+              </h2>
+              <p className="mt-1 text-sm text-slate-300">
+                Conectados al mismo Wi-Fi, abran la cámara o entren directo a:
+              </p>
+
+              <div className="mt-2.5 flex items-center justify-center gap-2 rounded-xl border border-amber-400/35 bg-[#070C1A] px-3.5 py-2 font-mono text-sm font-bold text-amber-200 sm:justify-start">
+                <Wifi className="h-4 w-4 shrink-0 text-amber-400" />
+                <span className="truncate">{mandoUrl}</span>
+              </div>
+
+              {!editingIp ? (
+                <button
+                  type="button"
+                  onClick={() => setEditingIp(true)}
+                  className="mt-2 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-400 transition hover:text-amber-300"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Editar IP manualmente</span>
+                </button>
+              ) : (
+                <div className="mt-2.5 space-y-2">
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={ipDraft}
+                      onChange={(e) => setIpDraft(e.target.value)}
+                      placeholder="192.168.0.15"
+                      className="min-w-0 flex-1 rounded-xl border border-amber-400/50 bg-[#070C1A] px-3 py-1.5 font-mono text-sm text-white focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveIp}
+                      className="flex cursor-pointer items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950"
+                    >
+                      <Check className="h-4 w-4" />
+                      <span>Aplicar</span>
+                    </button>
+                  </div>
+                  {networkInfo && networkInfo.candidates.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {networkInfo.candidates.map((c) => (
+                        <button
+                          key={c.ip}
+                          type="button"
+                          onClick={() => {
+                            setIpDraft(c.ip)
+                            onUpdateSetup({ customIp: c.ip })
+                            setEditingIp(false)
+                          }}
+                          className="cursor-pointer rounded-lg border border-white/15 bg-white/5 px-2 py-1 font-mono text-[11px] text-slate-300 hover:bg-white/10"
+                        >
+                          {c.name}: {c.ip}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleAddPlayer}
-            disabled={players.length >= 20}
-            className="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-amber-400/40 bg-amber-400/5 py-3 text-sm font-bold text-amber-300 transition hover:bg-amber-400/15 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Agregar jugador</span>
-          </button>
+          {/* 11 Fixed Player Cards + Reroll Icons */}
+          <div className="border-t border-white/10 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-lg font-extrabold text-white">
+                  Los 11 Participantes
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Tocá una tarjeta verde si alguien eligió mal para liberar su nombre
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onRerollAllIcons}
+                className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-1.5 text-xs font-bold text-amber-200 transition hover:bg-amber-400/20"
+              >
+                <Dices className="h-4 w-4" />
+                <span>Re-sortear todos los íconos</span>
+              </button>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              {players.map((player) => {
+                const isClaimed = player.claimed
+                return (
+                  <button
+                    key={player.id}
+                    type="button"
+                    onClick={() => isClaimed && onReleasePlayer(player.id)}
+                    title={
+                      isClaimed
+                        ? `Conectado — clic para liberar el nombre de ${player.name}`
+                        : `Esperando a que ${player.name} escanee el QR`
+                    }
+                    className={`group flex items-center gap-2.5 rounded-2xl border p-2.5 text-left transition ${
+                      isClaimed
+                        ? 'cursor-pointer border-emerald-400/60 bg-emerald-500/15 shadow-md shadow-emerald-500/10 hover:border-rose-400/60 hover:bg-rose-500/15'
+                        : 'cursor-default border-white/10 bg-[#0A1124]/75'
+                    }`}
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/8 text-2xl">
+                      {player.icon}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-display text-base font-extrabold text-white">
+                        {player.name}
+                      </div>
+                      <div
+                        className={`text-[11px] font-bold ${
+                          isClaimed
+                            ? 'text-emerald-300 group-hover:text-rose-200'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        {isClaimed ? (
+                          <>
+                            <span className="group-hover:hidden">
+                              {player.online ? '● Conectado' : '● Vinculado'}
+                            </span>
+                            <span className="hidden group-hover:inline">Liberar nombre</span>
+                          </>
+                        ) : (
+                          'Esperando...'
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
         </section>
 
-        {/* Column 2: Game Mode & Team Configuration */}
-        <section className="party-card rounded-3xl p-5 sm:p-6 lg:col-span-7">
-          <h2 className="font-display text-2xl font-bold text-white">Modalidad del Torneo</h2>
-          <p className="text-sm text-slate-400">
-            Elegí cómo quieren competir esta noche
-          </p>
+        {/* Right: Mode & Team Configuration */}
+        <section className="party-card flex flex-col justify-between rounded-3xl p-5 sm:p-6 lg:col-span-6">
+          <div>
+            <h2 className="font-display text-2xl font-bold text-white">
+              Modalidad y Equipos
+            </h2>
+            <p className="text-sm text-slate-400">
+              Los equipos y los turnos se sincronizan al instante en todos los celulares
+            </p>
 
-          {/* Mode Cards */}
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => handleModeChange('teams')}
-              className={`cursor-pointer rounded-2xl border p-4 text-left transition ${
-                state.mode === 'teams'
-                  ? 'border-amber-400/70 bg-amber-400/15 shadow-lg shadow-amber-400/10'
-                  : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <Users className="h-6 w-6 text-amber-300" />
-                <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
-                  Recomendado para 11
-                </span>
-              </div>
-              <div className="mt-2.5 font-display text-xl font-bold text-white">
-                Por equipos
-              </div>
-              <p className="mt-1 text-sm text-slate-300">
-                2 equipos (6 vs 5) o 3 equipos (4, 4 y 3), con rotación pareja para que pasen todos.
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleModeChange('individual')}
-              className={`cursor-pointer rounded-2xl border p-4 text-left transition ${
-                state.mode === 'individual'
-                  ? 'border-cyan-400/70 bg-cyan-400/15 shadow-lg shadow-cyan-400/10'
-                  : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <User className="h-6 w-6 text-cyan-300" />
-                <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-slate-300">
-                  Individual
-                </span>
-              </div>
-              <div className="mt-2.5 font-display text-xl font-bold text-white">
-                Todos contra todos
-              </div>
-              <p className="mt-1 text-sm text-slate-300">
-                Marcador individual para los {players.length} jugadores. Cada uno suma sus propios puntos.
-              </p>
-            </button>
-          </div>
-
-          {/* Teams Configuration Panel */}
-          {state.mode === 'teams' ? (
-            <div className="mt-5 space-y-4">
-              {/* Team count & Auto/Manual toggle */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#0A1124]/70 p-3.5">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleTeamCountChange(2)}
-                    className={`cursor-pointer rounded-xl px-4 py-2 text-sm font-bold transition ${
-                      state.teamCount === 2
-                        ? 'bg-amber-400 text-slate-950'
-                        : 'bg-white/5 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    2 Equipos ({players.length === 11 ? '6 vs 5' : 'Parejos'})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleTeamCountChange(3)}
-                    disabled={players.length < 3}
-                    className={`cursor-pointer rounded-xl px-4 py-2 text-sm font-bold transition disabled:opacity-40 ${
-                      state.teamCount === 3
-                        ? 'bg-amber-400 text-slate-950'
-                        : 'bg-white/5 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    3 Equipos ({players.length === 11 ? '4 · 4 · 3' : 'Parejos'})
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleShuffleTeams}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/15 px-3.5 py-2 text-sm font-bold text-amber-200 transition hover:bg-amber-400/25"
-                  >
-                    <Shuffle className="h-4 w-4" />
-                    <span>Sortear equipos</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAssignmentMode((m) => (m === 'auto' ? 'manual' : 'auto'))
-                    }
-                    className={`cursor-pointer rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
-                      assignmentMode === 'manual'
-                        ? 'border-cyan-400/50 bg-cyan-400/15 text-cyan-200'
-                        : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    {assignmentMode === 'manual' ? 'Editando manual' : 'Mover manual'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="text-xs font-medium text-slate-400">
-                Distribución actual: <span className="font-bold text-amber-300">{distributionLabel}</span>.{' '}
-                {assignmentMode === 'manual'
-                  ? 'Tocá cualquier jugador para moverlo al siguiente equipo.'
-                  : 'En cada turno te indicamos qué integrante pasa para que todos participen por igual.'}
-              </div>
-
-              {/* Team Cards */}
-              <div
-                className={`grid gap-3 ${
-                  state.teamCount === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+            {/* Mode Cards */}
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => handleModeChange('teams')}
+                className={`cursor-pointer rounded-2xl border p-4 text-left transition ${
+                  state.mode === 'teams'
+                    ? 'border-amber-400/70 bg-amber-400/15 shadow-lg shadow-amber-400/10'
+                    : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'
                 }`}
               >
-                {teams.map((team, teamIdx) => {
-                  const members = team.playerIds
-                    .map((id) => players.find((p) => p.id === id))
-                    .filter((p): p is Player => Boolean(p))
-                  const nextTeam = teams[(teamIdx + 1) % teams.length]
+                <div className="flex items-center justify-between">
+                  <Users className="h-6 w-6 text-amber-300" />
+                  <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
+                    Recomendado
+                  </span>
+                </div>
+                <div className="mt-2 font-display text-xl font-bold text-white">
+                  Por equipos
+                </div>
+                <p className="mt-1 text-xs text-slate-300">
+                  2 equipos (6 vs 5) o 3 equipos (4 · 4 · 3) con rotación pareja.
+                </p>
+              </button>
 
-                  return (
-                    <div
-                      key={team.id}
-                      className="rounded-2xl border border-white/10 bg-[#0A1124]/85 p-3.5"
+              <button
+                type="button"
+                onClick={() => handleModeChange('individual')}
+                className={`cursor-pointer rounded-2xl border p-4 text-left transition ${
+                  state.mode === 'individual'
+                    ? 'border-cyan-400/70 bg-cyan-400/15 shadow-lg shadow-cyan-400/10'
+                    : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <User className="h-6 w-6 text-cyan-300" />
+                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-slate-300">
+                    Individual
+                  </span>
+                </div>
+                <div className="mt-2 font-display text-xl font-bold text-white">
+                  Todos contra todos
+                </div>
+                <p className="mt-1 text-xs text-slate-300">
+                  Marcador individual para los 11 participantes.
+                </p>
+              </button>
+            </div>
+
+            {/* Teams Builder */}
+            {state.mode === 'teams' ? (
+              <div className="mt-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-white/10 bg-[#0A1124]/70 p-3">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleTeamCountChange(2)}
+                      className={`cursor-pointer rounded-xl px-3.5 py-2 text-xs font-bold transition sm:text-sm ${
+                        state.teamCount === 2
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                      }`}
                     >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="h-3.5 w-3.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: team.color }}
-                        />
-                        <input
-                          type="text"
-                          value={team.name}
-                          onChange={(e) =>
-                            handleUpdateTeam(team.id, { name: e.target.value })
-                          }
-                          aria-label={`Nombre del ${team.name}`}
-                          maxLength={22}
-                          className={`min-w-0 flex-1 bg-transparent font-display font-bold text-white focus:outline-none ${
-                            state.teamCount === 3 ? 'text-sm' : 'text-base'
-                          }`}
-                        />
-                        <span className="shrink-0 rounded-md bg-white/10 px-2 py-0.5 text-xs font-bold text-slate-300">
-                          {members.length}
-                        </span>
-                      </div>
+                      2 Equipos (6 vs 5)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTeamCountChange(3)}
+                      className={`cursor-pointer rounded-xl px-3.5 py-2 text-xs font-bold transition sm:text-sm ${
+                        state.teamCount === 3
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      3 Equipos (4 · 4 · 3)
+                    </button>
+                  </div>
 
-                      {/* Color swatches */}
-                      <div className="mt-2.5 flex items-center gap-1.5">
-                        {TEAM_COLOR_SWATCHES.map((swatch) => (
-                          <button
-                            key={swatch.hex}
-                            type="button"
-                            onClick={() => handleUpdateTeam(team.id, { color: swatch.hex })}
-                            title={`Color ${swatch.name}`}
-                            aria-label={`Elegir color ${swatch.name} para ${team.name}`}
-                            className={`h-5 w-5 cursor-pointer rounded-full transition ${
-                              team.color === swatch.hex
-                                ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#0A1124]'
-                                : 'opacity-65 hover:opacity-100'
-                            }`}
-                            style={{ backgroundColor: swatch.hex }}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onShuffleTeams}
+                      className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/15 px-3 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-400/25"
+                    >
+                      <Shuffle className="h-3.5 w-3.5" />
+                      <span>Sortear</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAssignmentMode((m) => (m === 'auto' ? 'manual' : 'auto'))
+                      }
+                      className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                        assignmentMode === 'manual'
+                          ? 'border-cyan-400/50 bg-cyan-400/15 text-cyan-200'
+                          : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      {assignmentMode === 'manual' ? 'Editando manual' : 'Mover manual'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="text-xs font-medium text-slate-400">
+                  Distribución: <span className="font-bold text-amber-300">{distributionLabel}</span>.{' '}
+                  {assignmentMode === 'manual'
+                    ? 'Tocá cualquier jugador para pasarlo al siguiente equipo.'
+                    : 'Cada equipo rota automáticamente sus integrantes en cada turno.'}
+                </div>
+
+                <div
+                  className={`grid gap-3 ${
+                    state.teamCount === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                  }`}
+                >
+                  {teams.map((team, teamIdx) => {
+                    const members = team.playerIds
+                      .map((id) => players.find((p) => p.id === id))
+                      .filter((p): p is Player => Boolean(p))
+                    const nextTeam = teams[(teamIdx + 1) % teams.length]
+
+                    return (
+                      <div
+                        key={team.id}
+                        className="rounded-2xl border border-white/10 bg-[#0A1124]/85 p-3.5"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-3.5 w-3.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: team.color }}
                           />
-                        ))}
-                      </div>
-
-                      {/* Members list */}
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {members.length === 0 ? (
-                          <span className="text-xs italic text-rose-300">
-                            Agregá al menos 1 jugador
+                          <input
+                            type="text"
+                            value={team.name}
+                            onChange={(e) =>
+                              handleUpdateTeam(team.id, { name: e.target.value })
+                            }
+                            aria-label={`Nombre del ${team.name}`}
+                            maxLength={22}
+                            className={`min-w-0 flex-1 bg-transparent font-display font-bold text-white focus:outline-none ${
+                              state.teamCount === 3 ? 'text-sm' : 'text-base'
+                            }`}
+                          />
+                          <span className="shrink-0 rounded-md bg-white/10 px-2 py-0.5 text-xs font-bold text-slate-300">
+                            {members.length}
                           </span>
-                        ) : (
-                          members.map((member) => (
+                        </div>
+
+                        <div className="mt-2.5 flex items-center gap-1.5">
+                          {TEAM_COLOR_SWATCHES.map((swatch) => (
+                            <button
+                              key={swatch.hex}
+                              type="button"
+                              onClick={() => handleUpdateTeam(team.id, { color: swatch.hex })}
+                              title={`Color ${swatch.name}`}
+                              aria-label={`Elegir color ${swatch.name} para ${team.name}`}
+                              className={`h-4 w-4 cursor-pointer rounded-full transition ${
+                                team.color === swatch.hex
+                                  ? 'scale-115 ring-2 ring-white ring-offset-2 ring-offset-[#0A1124]'
+                                  : 'opacity-60 hover:opacity-100'
+                              }`}
+                              style={{ backgroundColor: swatch.hex }}
+                            />
+                          ))}
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {members.map((member) => (
                             <button
                               key={member.id}
                               type="button"
@@ -447,57 +468,53 @@ export function SetupScreen({
                                   handleMovePlayerToTeam(member.id, nextTeam.id)
                                 }
                               }}
-                              title={
-                                assignmentMode === 'manual'
-                                  ? `Mover a ${nextTeam?.name}`
-                                  : member.name
-                              }
-                              className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                              className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition ${
                                 assignmentMode === 'manual'
                                   ? 'cursor-pointer border-cyan-400/35 bg-cyan-400/10 text-cyan-100 hover:bg-cyan-400/25'
                                   : 'cursor-default border-white/10 bg-white/5 text-slate-200'
                               }`}
                             >
-                              {member.name}
+                              <span>{member.icon}</span>
+                              <span>{member.name}</span>
                               {assignmentMode === 'manual' && ' ⇄'}
                             </button>
-                          ))
-                        )}
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )
-                })}
+                    )
+                  })}
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="mt-5 rounded-2xl border border-cyan-400/25 bg-cyan-400/5 p-4">
-              <div className="text-sm font-bold text-cyan-200">
-                Marcador individual listo para {players.length} participantes
+            ) : (
+              <div className="mt-5 rounded-2xl border border-cyan-400/25 bg-cyan-400/5 p-4">
+                <div className="text-sm font-bold text-cyan-200">
+                  Marcador individual listo para los 11 jugadores
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {players.map((p) => (
+                    <span
+                      key={p.id}
+                      className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0A1124]/80 px-3 py-1.5 text-sm font-semibold text-slate-100"
+                    >
+                      <span>{p.icon}</span>
+                      <span>{p.name}</span>
+                    </span>
+                  ))}
+                </div>
               </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {players.map((p, i) => (
-                  <span
-                    key={p.id}
-                    className="rounded-xl border border-white/10 bg-[#0A1124]/80 px-3 py-1.5 text-sm font-semibold text-slate-100"
-                  >
-                    <span className="mr-1.5 text-amber-300">{i + 1}.</span>
-                    {p.name}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
+            )}
+          </div>
 
-          {/* Start CTA */}
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          {/* Start CTA (allowed even if some phones haven't connected yet) */}
+          <div className="mt-6 flex flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-slate-400">
-              Todo se guarda automáticamente en este dispositivo.
+              Podés empezar aunque falte conectar algún celular (se suman después con “Mostrar QR”).
             </p>
             <button
               type="button"
               onClick={onStartTournament}
               disabled={!canStart}
-              className="flex cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-8 py-4 font-display text-xl font-black text-slate-950 shadow-xl shadow-amber-500/25 transition hover:scale-[1.02] hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex shrink-0 cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-8 py-4 font-display text-xl font-black text-slate-950 shadow-xl shadow-amber-500/25 transition hover:scale-[1.02] hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <span>¡A la Ruleta!</span>
               <ArrowRight className="h-6 w-6" />

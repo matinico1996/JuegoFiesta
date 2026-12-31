@@ -1,3 +1,8 @@
+import type { AhorcadoEntry } from '../data/ahorcado'
+import type { CienRound } from '../data/cienArgentinos'
+import type { MimicaCard } from '../data/mimica'
+import type { PictionaryPrompt } from '../data/pictionary'
+
 export type GameId = 'cien-argentinos' | 'ahorcado' | 'pictionary' | 'mimica'
 
 export type TournamentMode = 'teams' | 'individual'
@@ -7,7 +12,12 @@ export type ActiveScreen = 'setup' | 'hub' | 'game' | 'podium'
 export interface Player {
   id: string
   name: string
+  icon: string
   score: number
+  /** Whether a phone currently has this player claimed */
+  claimed: boolean
+  /** Whether that phone's socket is currently online */
+  online: boolean
 }
 
 export interface Team {
@@ -35,6 +45,93 @@ export interface RoundHistoryEntry {
   timestamp: number
 }
 
+export interface RouletteState {
+  spinning: boolean
+  spinId: number
+  targetSegmentIndex: number | null
+  selectedGame: GameId | null
+  triggeredByPlayerId: string | null
+}
+
+// --- Per-game real-time multiplayer sessions ---
+
+export interface CienSession {
+  phase: 'select' | 'buzzer' | 'board' | 'awarded'
+  conductorId: string
+  challengerIds: [string, string]
+  options: CienRound[]
+  round: CienRound | null
+  buzzerWinnerId: string | null
+  buzzerLockedAt: number | null
+  revealedIndices: number[]
+  postRevealIndices: number[]
+  strikes: number
+  stealActive: boolean
+  lastStrikeAt: number | null
+  awardedToName: string | null
+  awardedPoints: number
+}
+
+export interface AhorcadoSession {
+  phase: 'select' | 'playing' | 'finished'
+  proposerId: string
+  options: AhorcadoEntry[]
+  entry: AhorcadoEntry | null
+  isCustom: boolean
+  guessedLetters: string[]
+  lastGuess: { letter: string; correct: boolean; byPlayerId: string | null; at: number } | null
+  outcome: 'won' | 'lost' | null
+  awarded: boolean
+}
+
+export interface StrokePoint {
+  x: number
+  y: number
+}
+
+export interface DrawStroke {
+  id: string
+  color: string
+  size: number
+  isEraser: boolean
+  points: StrokePoint[]
+}
+
+export interface PictionarySession {
+  phase: 'select' | 'drawing' | 'awarded'
+  drawerId: string
+  options: PictionaryPrompt[] // [facil, medio, dificil]
+  prompt: PictionaryPrompt | null
+  duration: number
+  secondsLeft: number
+  timerRunning: boolean
+  strokes: DrawStroke[]
+  awarded: boolean
+}
+
+export interface MimicaSession {
+  phase: 'select' | 'acting' | 'summary'
+  actorId: string
+  playMode: 'single' | 'blitz'
+  duration: 60 | 90
+  secondsLeft: number
+  timerRunning: boolean
+  limitPasses: boolean
+  passesUsed: number
+  options: MimicaCard[]
+  currentCard: MimicaCard | null
+  guessedCards: MimicaCard[]
+  awarded: boolean
+}
+
+export interface ActiveGameSession {
+  gameId: GameId
+  cien?: CienSession
+  ahorcado?: AhorcadoSession
+  pictionary?: PictionarySession
+  mimica?: MimicaSession
+}
+
 export interface TournamentState {
   screen: ActiveScreen
   activeGame: GameId | null
@@ -42,12 +139,30 @@ export interface TournamentState {
   teamCount: 2 | 3
   players: Player[]
   teams: Team[]
-  /** Index into `teams` (if mode==='teams') or `players` (if mode==='individual') */
   currentTurnIndex: number
   usedIds: UsedContentIds
   muted: boolean
   roundsPlayed: number
   history: RoundHistoryEntry[]
+  roulette: RouletteState
+  session: ActiveGameSession | null
+  customIp: string
+}
+
+export interface NetworkInfo {
+  ip: string
+  port: number
+  url: string
+  candidates: Array<{ name: string; ip: string }>
+}
+
+export interface FloatingReaction {
+  id: string
+  emoji: string
+  playerId: string
+  playerName: string
+  playerIcon: string
+  x: number // 10..90%
 }
 
 export interface GameMeta {
@@ -70,7 +185,8 @@ export const GAMES_META: Record<GameId, GameMeta> = {
     accent: '#F5B82E',
     bgTint: 'rgba(245, 184, 46, 0.14)',
     badgeBg: 'bg-amber-400/15 text-amber-300 border-amber-400/35',
-    rulesSummary: 'Destapá las respuestas más votadas sin juntar 3 strikes. ¡Con 3 X, el rival puede robar el pozo!',
+    rulesSummary:
+      'Cara a Cara con pulsador en el celu y tablero clásico en la TV. ¡Con 3 X se activa el Robo de Puntos!',
   },
   ahorcado: {
     id: 'ahorcado',
@@ -80,17 +196,19 @@ export const GAMES_META: Record<GameId, GameMeta> = {
     accent: '#10E89A',
     bgTint: 'rgba(16, 232, 154, 0.14)',
     badgeBg: 'bg-emerald-400/15 text-emerald-300 border-emerald-400/35',
-    rulesSummary: 'Elegí letras de la A a la Ñ usando la pista. También podés desafiar con una palabra personalizada.',
+    rulesSummary:
+      'Elegí palabra secreta desde el celu (o escribí una personalizada) y adiviná tocando letras en tiempo real.',
   },
   pictionary: {
     id: 'pictionary',
     title: 'Pictionary',
     shortTitle: 'Pictionary',
-    subtitle: 'Dibujá sin hablar ni escribir letras',
+    subtitle: 'Dibujá en tu celular y sale en vivo en la TV',
     accent: '#22D3EE',
     bgTint: 'rgba(34, 211, 238, 0.14)',
     badgeBg: 'bg-cyan-400/15 text-cyan-300 border-cyan-400/35',
-    rulesSummary: 'Mantené presionado para ver la consigna en secreto y dibujá en la pizarra antes de que termine el tiempo.',
+    rulesSummary:
+      'Elegí dificultad en secreto en tu celu, dibujá con el dedo y todos ven el trazo en vivo en la TV.',
   },
   mimica: {
     id: 'mimica',
@@ -100,7 +218,8 @@ export const GAMES_META: Record<GameId, GameMeta> = {
     accent: '#FF5C8A',
     bgTint: 'rgba(255, 92, 138, 0.14)',
     badgeBg: 'bg-rose-400/15 text-rose-300 border-rose-400/35',
-    rulesSummary: 'Actuá películas, canciones, series o acciones. Jugá 1 tarjeta por turno o en Modo Ráfaga.',
+    rulesSummary:
+      'Tu tarjeta secreta solo aparece en tu celular. Jugá 1 tarjeta por turno o Modo Ráfaga con reloj en vivo.',
   },
 }
 

@@ -6,16 +6,19 @@ import {
   Play,
   RefreshCw,
   Skull,
+  Smartphone,
   Sparkles,
   UserCheck,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { GAMES_META, type GameId, type TournamentState } from '../types/game'
 import { soundEngine } from '../utils/sound'
 import { getActiveTeamPlayer } from '../utils/storage'
 
 interface RouletteHubProps {
   state: TournamentState
+  onSpinRequest: () => void
+  onSpinComplete: (spinId: number) => void
   onLaunchGame: (gameId: GameId) => void
   onRotateTeamPlayer: (teamId: string) => void
   onCycleTurn: () => void
@@ -28,7 +31,6 @@ interface WheelSegment {
   darkText?: boolean
 }
 
-// 8 alternating segments (2 per game) for symmetric balance and exciting deceleration
 const SEGMENTS: WheelSegment[] = [
   { gameId: 'cien-argentinos', label: '100 Argentinos', color: '#F5B82E', darkText: true },
   { gameId: 'ahorcado', label: 'Ahorcado', color: '#10E89A', darkText: true },
@@ -71,23 +73,27 @@ function GameIcon({ gameId, className }: { gameId: GameId; className?: string })
   }
 }
 
+function getSegmentAtAngle(deg: number): number {
+  const normalized = ((360 - (deg % 360)) + 360) % 360
+  return Math.floor(normalized / SLICE_DEG) % SEGMENTS.length
+}
+
 export function RouletteHub({
   state,
+  onSpinRequest,
+  onSpinComplete,
   onLaunchGame,
   onRotateTeamPlayer,
   onCycleTurn,
 }: RouletteHubProps) {
   const [rotation, setRotation] = useState(0)
-  const [isSpinning, setIsSpinning] = useState(false)
-  const [selectedGame, setSelectedGame] = useState<GameId | null>(null)
+  const [localSpinning, setLocalSpinning] = useState(false)
   const [showManualPicker, setShowManualPicker] = useState(false)
   const [pointerKick, setPointerKick] = useState(false)
 
   const rotationRef = useRef(0)
-  const velocityRef = useRef(0)
-  const lastSliceIndexRef = useRef(-1)
+  const lastHandledSpinIdRef = useRef<number>(state.roulette.spinId)
   const rafRef = useRef<number | null>(null)
-  const lastTimeRef = useRef<number>(0)
 
   const activeTeam =
     state.mode === 'teams'
@@ -99,56 +105,61 @@ export function RouletteHub({
   const activePlayer =
     state.mode === 'individual'
       ? state.players[state.currentTurnIndex % Math.max(1, state.players.length)]
-      : null
+      : activeTeamMember?.player
 
-  const getSegmentAtAngle = (deg: number): number => {
-    const normalized = ((360 - (deg % 360)) + 360) % 360
-    return Math.floor(normalized / SLICE_DEG) % SEGMENTS.length
-  }
+  // Animate deterministically to server's chosen targetSegmentIndex whenever a new spin starts
+  useEffect(() => {
+    const { spinning, spinId, targetSegmentIndex } = state.roulette
+    if (!spinning || targetSegmentIndex === null) return
+    if (spinId === lastHandledSpinIdRef.current) return
+    lastHandledSpinIdRef.current = spinId
 
-  const spin = useCallback(() => {
-    if (isSpinning) return
-    setSelectedGame(null)
-    setIsSpinning(true)
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+    setLocalSpinning(true)
 
-    // Realistic initial angular velocity (degrees per second): ~900 to 1350 deg/s
-    velocityRef.current = 980 + Math.random() * 440
-    lastTimeRef.current = performance.now()
-    lastSliceIndexRef.current = getSegmentAtAngle(rotationRef.current)
+    const startRot = rotationRef.current
+    // Compute final angle that lands cleanly inside targetSegmentIndex (with slight random offset inside the 45° wedge)
+    const offsetInsideSlice = 10 + Math.random() * 25
+    const desiredNormalized = (360 - (targetSegmentIndex * SLICE_DEG + offsetInsideSlice) + 360) % 360
+    const currentMod = ((startRot % 360) + 360) % 360
+    const deltaToTarget = (desiredNormalized - currentMod + 360) % 360
+    const extraFullSpins = (5 + Math.floor(Math.random() * 3)) * 360
+    const totalDelta = extraFullSpins + deltaToTarget
 
-    const tick = (now: number) => {
-      const dt = Math.min((now - lastTimeRef.current) / 1000, 0.05)
-      lastTimeRef.current = now
+    const durationMs = 4600
+    const startTime = performance.now()
+    let lastSlice = getSegmentAtAngle(startRot)
 
-      // Realistic friction: exponential drag + slight Coulomb friction at low speed
-      const friction = Math.pow(0.42, dt)
-      velocityRef.current = Math.max(0, velocityRef.current * friction - 26 * dt)
+    const animate = (now: number) => {
+      const elapsed = now - startTime
+      const t = Math.min(1, elapsed / durationMs)
+      // Realistic easeOutQuart deceleration curve
+      const eased = 1 - Math.pow(1 - t, 4)
+      const currentAngle = startRot + totalDelta * eased
 
-      rotationRef.current = (rotationRef.current + velocityRef.current * dt) % 360000
-      setRotation(rotationRef.current)
+      rotationRef.current = currentAngle
+      setRotation(currentAngle)
 
-      const currentSlice = getSegmentAtAngle(rotationRef.current)
-      if (currentSlice !== lastSliceIndexRef.current) {
-        lastSliceIndexRef.current = currentSlice
-        const pitch = 0.85 + Math.min(velocityRef.current / 1200, 0.4)
-        soundEngine.playWheelTick(pitch)
+      const slice = getSegmentAtAngle(currentAngle)
+      if (slice !== lastSlice) {
+        lastSlice = slice
+        const speedFactor = Math.max(0.75, 1.3 - t * 0.5)
+        soundEngine.playWheelTick(speedFactor)
         setPointerKick(true)
-        window.setTimeout(() => setPointerKick(false), 75)
+        window.setTimeout(() => setPointerKick(false), 70)
       }
 
-      if (velocityRef.current > 3.5) {
-        rafRef.current = requestAnimationFrame(tick)
+      if (t < 1) {
+        rafRef.current = requestAnimationFrame(animate)
       } else {
         rafRef.current = null
-        setIsSpinning(false)
-        const winningSegment = SEGMENTS[getSegmentAtAngle(rotationRef.current)]
-        setSelectedGame(winningSegment.gameId)
-        soundEngine.playCorrect()
+        setLocalSpinning(false)
+        onSpinComplete(spinId)
       }
     }
 
-    rafRef.current = requestAnimationFrame(tick)
-  }, [isSpinning])
+    rafRef.current = requestAnimationFrame(animate)
+  }, [state.roulette, onSpinComplete])
 
   useEffect(() => {
     return () => {
@@ -156,24 +167,35 @@ export function RouletteHub({
     }
   }, [])
 
-  // Keyboard shortcut: Spacebar to spin when idle
+  // Keyboard shortcut: Spacebar to spin from TV
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (
         e.code === 'Space' &&
-        !isSpinning &&
-        !selectedGame &&
-        !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLButtonElement)
+        !localSpinning &&
+        !state.roulette.spinning &&
+        !state.roulette.selectedGame &&
+        !(
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLTextAreaElement ||
+          e.target instanceof HTMLButtonElement
+        )
       ) {
         e.preventDefault()
-        spin()
+        onSpinRequest()
       }
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [isSpinning, selectedGame, spin])
+  }, [localSpinning, state.roulette.spinning, state.roulette.selectedGame, onSpinRequest])
 
-  const selectedMeta = selectedGame ? GAMES_META[selectedGame] : null
+  const isSpinning = localSpinning || state.roulette.spinning
+  const selectedMeta = state.roulette.selectedGame
+    ? GAMES_META[state.roulette.selectedGame]
+    : null
+  const triggeredByPlayer = state.roulette.triggeredByPlayerId
+    ? state.players.find((p) => p.id === state.roulette.triggeredByPlayerId)
+    : null
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
@@ -181,7 +203,7 @@ export function RouletteHub({
         {/* Left/Center: Interactive Roulette Wheel */}
         <div className="flex flex-col items-center lg:col-span-7">
           <div className="relative flex items-center justify-center">
-            {/* Pointer Flapper at Top (12 o'clock) */}
+            {/* Pointer Flapper at Top */}
             <div
               className="pointer-events-none absolute -top-4 left-1/2 z-20 -translate-x-1/2 transition-transform duration-75"
               style={{
@@ -189,7 +211,12 @@ export function RouletteHub({
                 transform: `translateX(-50%) rotate(${pointerKick ? '-18deg' : '0deg'})`,
               }}
             >
-              <svg width="46" height="54" viewBox="0 0 46 54" className="drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)]">
+              <svg
+                width="46"
+                height="54"
+                viewBox="0 0 46 54"
+                className="drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)]"
+              >
                 <polygon
                   points="23,52 4,10 23,18 42,10"
                   fill="#F5C451"
@@ -201,9 +228,8 @@ export function RouletteHub({
               </svg>
             </div>
 
-            {/* Outer Festive Bezel + Rotating SVG Wheel */}
             <div className="relative h-[340px] w-[340px] sm:h-[440px] sm:w-[440px] lg:h-[480px] lg:w-[480px]">
-              {/* Static outer gold rim with party bulbs */}
+              {/* Static outer gold bezel */}
               <svg
                 viewBox="0 0 500 500"
                 className="pointer-events-none absolute inset-0 h-full w-full drop-shadow-[0_24px_55px_rgba(0,0,0,0.65)]"
@@ -215,10 +241,19 @@ export function RouletteHub({
                     <stop offset="100%" stopColor="#B47B0E" />
                   </linearGradient>
                 </defs>
-                <circle cx="250" cy="250" r="245" fill="#0B1328" stroke="url(#goldRim)" strokeWidth="10" />
+                <circle
+                  cx="250"
+                  cy="250"
+                  r="245"
+                  fill="#0B1328"
+                  stroke="url(#goldRim)"
+                  strokeWidth="10"
+                />
                 {Array.from({ length: BULB_COUNT }).map((_, i) => {
                   const pos = polarToCartesian(250, 250, 232, (i * 360) / BULB_COUNT)
-                  const lit = isSpinning ? i % 2 === Math.floor(rotation / 22) % 2 : i % 2 === 0
+                  const lit = isSpinning
+                    ? i % 2 === Math.floor(rotation / 22) % 2
+                    : i % 2 === 0
                   return (
                     <circle
                       key={i}
@@ -254,7 +289,6 @@ export function RouletteHub({
                         stroke="#090F20"
                         strokeWidth="3.5"
                       />
-                      {/* Divider peg on rim */}
                       {(() => {
                         const peg = polarToCartesian(250, 250, 212, startAngle)
                         return (
@@ -286,10 +320,10 @@ export function RouletteHub({
                 })}
               </svg>
 
-              {/* Center Interactive Spin Hub */}
+              {/* Center Interactive Spin Hub (TV Backup) */}
               <button
                 type="button"
-                onClick={spin}
+                onClick={onSpinRequest}
                 disabled={isSpinning}
                 aria-label="Girar la ruleta"
                 className="group absolute top-1/2 left-1/2 z-10 flex h-24 w-24 -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center justify-center rounded-full border-4 border-amber-300 bg-[#0A1022] text-amber-300 shadow-[0_0_30px_rgba(245,196,81,0.45)] transition hover:scale-105 hover:bg-amber-400 hover:text-slate-950 active:scale-95 disabled:cursor-wait disabled:hover:scale-100 sm:h-28 sm:w-28"
@@ -336,9 +370,8 @@ export function RouletteHub({
           </div>
         </div>
 
-        {/* Right Panel: Turn Info + Spin CTA or Result Announcement */}
+        {/* Right Panel: Turn Info with Player Icon + Spin CTA / Announcement */}
         <div className="space-y-5 lg:col-span-5">
-          {/* Active Turn Card */}
           <div className="party-card rounded-3xl p-6">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold tracking-wider text-slate-400 uppercase">
@@ -371,14 +404,19 @@ export function RouletteHub({
 
                 {activeTeamMember?.player && (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/10 px-4 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <UserCheck className="h-5 w-5 text-amber-300" />
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-black/30 text-3xl">
+                        {activeTeamMember.player.icon}
+                      </span>
                       <div>
-                        <div className="text-xs font-semibold text-amber-200/80">
-                          Le toca pasar (rotación {activeTeamMember.slotNumber} de{' '}
-                          {activeTeamMember.totalInTeam})
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-200/80">
+                          <UserCheck className="h-3.5 w-3.5" />
+                          <span>
+                            Pasa ahora ({activeTeamMember.slotNumber}/
+                            {activeTeamMember.totalInTeam})
+                          </span>
                         </div>
-                        <div className="font-display text-xl font-extrabold text-white">
+                        <div className="font-display text-2xl font-black text-white">
                           {activeTeamMember.player.name}
                         </div>
                       </div>
@@ -388,32 +426,34 @@ export function RouletteHub({
                       onClick={() => onRotateTeamPlayer(activeTeam.id)}
                       className="cursor-pointer rounded-xl border border-amber-300/30 bg-black/25 px-3 py-1.5 text-xs font-bold text-amber-200 transition hover:bg-black/40"
                     >
-                      Siguiente integrante
+                      Siguiente
                     </button>
                   </div>
                 )}
               </div>
             ) : (
               activePlayer && (
-                <div className="mt-3">
-                  <h2 className="font-display text-3xl font-black text-white">
-                    {activePlayer.name}
-                  </h2>
-                  <p className="mt-1 text-sm text-amber-300">
-                    Puntaje actual: <span className="font-bold">{activePlayer.score} pts</span>
-                  </p>
+                <div className="mt-3 flex items-center gap-3">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-400/15 text-4xl">
+                    {activePlayer.icon}
+                  </span>
+                  <div>
+                    <h2 className="font-display text-3xl font-black text-white">
+                      {activePlayer.name}
+                    </h2>
+                    <p className="text-sm text-amber-300">
+                      Puntaje actual: <span className="font-bold">{activePlayer.score} pts</span>
+                    </p>
+                  </div>
                 </div>
               )
             )}
           </div>
 
-          {/* Selected Game Announcement OR Main Spin Button */}
           {selectedMeta ? (
             <div
               className="party-card-gold rounded-3xl p-6"
-              style={{
-                borderColor: `${selectedMeta.accent}80`,
-              }}
+              style={{ borderColor: `${selectedMeta.accent}80` }}
             >
               <div className="flex items-center gap-3">
                 <div
@@ -448,7 +488,7 @@ export function RouletteHub({
                 </button>
                 <button
                   type="button"
-                  onClick={spin}
+                  onClick={onSpinRequest}
                   className="cursor-pointer rounded-2xl border border-white/15 bg-white/5 px-5 py-4 text-sm font-bold text-slate-200 transition hover:bg-white/10"
                 >
                   Girar otra vez
@@ -457,14 +497,25 @@ export function RouletteHub({
             </div>
           ) : (
             <div className="party-card rounded-3xl p-6">
+              {activePlayer && (
+                <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-cyan-400/25 bg-cyan-400/10 px-3.5 py-2.5 text-sm text-cyan-100">
+                  <Smartphone className="h-4 w-4 shrink-0 text-cyan-300" />
+                  <span>
+                    {isSpinning && triggeredByPlayer
+                      ? `${triggeredByPlayer.icon} ${triggeredByPlayer.name} disparó la ruleta desde su celular!`
+                      : `${activePlayer.icon} ${activePlayer.name} tiene el botón “¡GIRAR LA RULETA!” en su celular`}
+                  </span>
+                </div>
+              )}
+
               <button
                 type="button"
-                onClick={spin}
+                onClick={onSpinRequest}
                 disabled={isSpinning}
                 className="flex w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-8 py-5 font-display text-2xl font-black text-slate-950 shadow-xl shadow-amber-500/25 transition hover:scale-[1.02] hover:brightness-105 active:scale-[0.99] disabled:cursor-wait disabled:opacity-70"
               >
                 <Sparkles className="h-7 w-7" />
-                <span>{isSpinning ? '¡Girando...!' : '¡GIRAR RULETA!'}</span>
+                <span>{isSpinning ? '¡Girando...!' : '¡GIRAR RULETA! (TV)'}</span>
               </button>
 
               <div className="mt-5 grid grid-cols-2 gap-2.5">
@@ -488,14 +539,9 @@ export function RouletteHub({
                   )
                 })}
               </div>
-
-              <p className="mt-4 text-center text-xs text-slate-400">
-                Tip: también podés apretar la <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-slate-200">barra espaciadora</kbd> para girar.
-              </p>
             </div>
           )}
 
-          {/* Recent rounds mini feed */}
           {state.history.length > 0 && (
             <div className="rounded-2xl border border-white/8 bg-white/[0.02] px-4 py-3">
               <div className="text-xs font-bold tracking-wider text-slate-400 uppercase">

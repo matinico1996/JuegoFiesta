@@ -1,37 +1,32 @@
-# Ruleta de Año Nuevo — Modo Fiesta
+# Ruleta de Año Nuevo — Multijugador Local (TV + 11 Celulares por QR)
 
-Aplicación web party 100% del lado del cliente (sin backend ni internet requerido) pensada para jugar en grupo de **11 personas** en Año Nuevo, optimizada para verse en una notebook conectada a la TV o en una tablet compartida.
+Juego party multijugador en tiempo real diseñado para correr en una **Mac conectada a una TV** dentro de la misma red Wi-Fi local (100% sin internet), usando los **11 celulares como mandos** escaneando un código QR.
 
-## Características principales
-
-- **Configuración para 11 personas (ajustable):**
-  - **Por equipos (recomendado):** reparto automático aleatorio o manual en **2 equipos (6 vs 5)** o **3 equipos (4, 4 y 3)**, nombres/colores personalizables y **rotación pareja de integrantes** para que todos pasen por igual.
-  - **Todos contra todos:** marcador individual para los 11 jugadores.
-- **Ruleta interactiva con física real:** desaceleración realista en SVG, clics sintéticos sincronizados por cada porción y opción discreta de elegir juego manualmente.
-- **4 juegos completos con bancos de datos argentinos sin repetición:**
-  1. **100 Argentinos Dicen** ([`src/data/cienArgentinos.ts`](src/data/cienArgentinos.ts) — 28 rondas): tarjetas con flip 3D, pozo de la ronda, 3 strikes con X gigantes, fase de robo de puntos y modo conductor con buscador por palabra clave.
-  2. **Ahorcado** ([`src/data/ahorcado.ts`](src/data/ahorcado.ts) — 60 palabras y frases): teclado A–Z con Ñ + teclado físico, dibujo progresivo en SVG y modo palabra secreta personalizada.
-  3. **Pictionary** ([`src/data/pictionary.ts`](src/data/pictionary.ts) — 72 consignas): pizarra digital HTML5 Canvas (mouse y táctil), 8 colores, 3 grosores, goma, deshacer, limpiar todo, botón *mantener presionado para ver* y temporizador con alerta sonora.
-  4. **Dígalo con Mímica** ([`src/data/mimica.ts`](src/data/mimica.ts) — 70 tarjetas): botón *mantener presionado para ver*, reloj de 60s o 90s, modo 1 tarjeta o Modo Ráfaga con pases limitados opcionales.
-- **Audio sintético (Web Audio API)** con botón de silencio visible, **confeti animado** en Canvas, persistencia automática en `localStorage` y **Podio de Año Nuevo** al finalizar el torneo.
-
-## Cómo ejecutar localmente
+## Cómo ejecutar en macOS (en 2 pasos)
 
 ```bash
 npm install
-npm run dev
+npm start
 ```
 
-Para generar la versión de producción:
+- Abrí **`http://localhost:3000`** en la Mac conectada a la TV.
+- Escaneen con los celulares el **código QR** que aparece en pantalla (apunta automáticamente a `http://<IP-LOCAL>:3000/mando`, detectando la interfaz Wi-Fi `en0` de macOS y evitando el puerto `5000` de AirPlay).
+- Si tenés una VPN activa o querés cambiar la IP, tocá **“Editar IP manualmente”** en la TV para regenerar el QR al instante.
 
-```bash
-npm run build
-```
+### Modo desarrollo (opcional)
+En una terminal levantá el servidor local (`npm run server`) y en otra el dev server con proxy WebSocket (`npm run dev`).
 
-## Estructura de bancos de datos (fácil de editar)
+## Características
 
-Todos los contenidos están separados en `src/data/`:
-- `src/data/cienArgentinos.ts`
-- `src/data/ahorcado.ts`
-- `src/data/pictionary.ts`
-- `src/data/mimica.ts`
+- **Un solo puerto (`3000`) en `0.0.0.0`:** Express sirve el build de React (`dist/`) y maneja Socket.io + `/api/network-info` en el mismo origen, evitando errores de CORS en la red local.
+- **Respaldo automático local (`estado-partida.json`):** guarda jugadores, íconos, equipos, puntajes, turnos y preguntas/palabras ya usadas para no perder la partida si se recarga la TV.
+- **11 participantes fijos con íconos únicos sincronizados:** `Carli, Silvina, Fran, Nico, Fabi, Ampi, Maxi, Cande, Elvi, Meli, Mati`, con 40 emojis festivos aleatorios sin repetición, botón **🎲** en cada celular y **“Re-sortear todos los íconos”** en la TV.
+- **Dos vistas dedicadas:**
+  - `/` (**TV / Host**): estética festiva, sonidos Web Audio API, confeti, botón **“Mostrar QR”** en cualquier momento y controles de respaldo si a alguien se le apaga el celular.
+  - `/mando` (**Celular**): mobile-first (`touch-action: manipulation`), reconexión automática por `localStorage`, barra superior fija con ícono, nombre, equipo y puntaje.
+- **Ruleta y 4 juegos sincronizados en vivo:**
+  1. **100 Argentinos Dicen** ([`src/data/cienArgentinos.json`](src/data/cienArgentinos.json)): elección de 4 preguntas desde el celu, **Cara a Cara** con pulsador rojo **“¡YO SÉ!”** al milisegundo y mando secreto del conductor.
+  2. **Ahorcado** ([`src/data/ahorcado.json`](src/data/ahorcado.json)): elección de 3 palabras o **palabra personalizada secreta** en el celu + teclado A–Z con **Ñ** sincronizado en todos los celulares.
+  3. **Pictionary** ([`src/data/pictionary.json`](src/data/pictionary.json)): elección secreta (10/20/30 pts), pizarra táctil en el celular con coordenadas normalizadas (`0..1`) dibujando en vivo en la TV y **reacciones flotantes** desde los demás celulares.
+  4. **Dígalo con Mímica** ([`src/data/mimica.json`](src/data/mimica.json)): tarjeta secreta visible solo en el celular del actor, categoría y reloj en la TV, modo 1 tarjeta o Modo ráfaga.
+- **Podio y Revancha sin desconectar celulares:** reinicia puntajes y mazos manteniendo a los 11 celulares vinculados con sus mismos íconos.

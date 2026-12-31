@@ -180,6 +180,35 @@ dialog::backdrop {
   }
 }
 
+/* Floating Pictionary reactions rising from bottom of TV canvas */
+@keyframes reaction-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.75);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, -18px) scale(1.06);
+  }
+  80% {
+    opacity: 0.95;
+    transform: translate(-50%, -170px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -225px) scale(0.92);
+  }
+}
+
+.animate-reaction-rise {
+  animation: reaction-rise 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mando-shell {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* Custom sleek scrollbar */
 ::-webkit-scrollbar {
   width: 8px;

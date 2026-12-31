@@ -2,53 +2,27 @@ import {
   Award,
   Check,
   CheckCircle2,
-  Eye,
+  Drama,
   Flame,
   Pause,
   Play,
-  RotateCcw,
   SkipForward,
-  Sparkles,
+  Smartphone,
   Timer,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
-import { MIMICA_CARDS, type MimicaCard } from '../../data/mimica'
+import { useState } from 'react'
+import { MIMICA_CARDS } from '../../data/mimica'
 import type { TournamentState } from '../../types/game'
-import { launchConfetti } from '../../utils/confetti'
-import { soundEngine } from '../../utils/sound'
-import { pickUnusedItem } from '../../utils/storage'
+import { getSocket } from '../../utils/socket'
 
 interface MimicaGameProps {
   state: TournamentState
-  onMarkUsed: (id: string) => void
-  onResetDeck: () => void
-  onAwardPoints: (targetId: string, points: number, returnToHub: boolean) => void
 }
 
-type MimicaPlayMode = 'single' | 'blitz'
+export function MimicaGame({ state }: MimicaGameProps) {
+  const socket = getSocket()
+  const session = state.session?.mimica
 
-const POINTS_PER_CARD = 10
-
-export function MimicaGame({
-  state,
-  onMarkUsed,
-  onResetDeck,
-  onAwardPoints,
-}: MimicaGameProps) {
-  const [playMode, setPlayMode] = useState<MimicaPlayMode>('blitz')
-  const [limitPasses, setLimitPasses] = useState<boolean>(true)
-  const [duration, setDuration] = useState<60 | 90>(60)
-  const [secondsLeft, setSecondsLeft] = useState<number>(60)
-  const [timerRunning, setTimerRunning] = useState<boolean>(false)
-
-  const [card, setCard] = useState<MimicaCard | null>(() =>
-    pickUnusedItem(MIMICA_CARDS, state.usedIds.mimica)
-  )
-  const [isPeeking, setIsPeeking] = useState(false)
-  const [passesUsed, setPassesUsed] = useState(0)
-  const [guessedCards, setGuessedCards] = useState<MimicaCard[]>([])
-  const [turnEnded, setTurnEnded] = useState(false)
-  const [awarded, setAwarded] = useState(false)
   const [selectedWinnerId, setSelectedWinnerId] = useState<string>(() => {
     if (state.mode === 'teams') {
       return state.teams[state.currentTurnIndex % Math.max(1, state.teams.length)]?.id ?? ''
@@ -56,131 +30,78 @@ export function MimicaGame({
     return state.players[state.currentTurnIndex % Math.max(1, state.players.length)]?.id ?? ''
   })
 
-  useEffect(() => {
-    if (card && !state.usedIds.mimica.includes(card.id)) {
-      onMarkUsed(card.id)
-    }
-  }, [card, state.usedIds.mimica, onMarkUsed])
+  if (!session) return null
 
-  useEffect(() => {
-    if (!timerRunning) return
-    const interval = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setTimerRunning(false)
-          setTurnEnded(true)
-          soundEngine.playTimeUp()
-          return 0
-        }
-        const next = prev - 1
-        if (next <= 10 && next > 0) {
-          soundEngine.playTickTock(next)
-        }
-        return next
-      })
-    }, 1000)
-    return () => window.clearInterval(interval)
-  }, [timerRunning])
-
-  const drawNextCard = useCallback(
-    (excludeId?: string) => {
-      const exclude = excludeId ? [...state.usedIds.mimica, excludeId] : state.usedIds.mimica
-      const next = pickUnusedItem(MIMICA_CARDS, exclude)
-      setCard(next)
-      setIsPeeking(false)
-    },
-    [state.usedIds.mimica]
-  )
-
-  const handleGuessedCard = () => {
-    if (!card || turnEnded) return
-    const nextGuessed = [...guessedCards, card]
-    setGuessedCards(nextGuessed)
-    soundEngine.playCorrect()
-
-    if (playMode === 'single') {
-      setTimerRunning(false)
-      setTurnEnded(true)
-      launchConfetti('normal')
-    } else {
-      drawNextCard(card.id)
-    }
-  }
-
-  const handlePass = () => {
-    if (!card || turnEnded) return
-    if (limitPasses && passesUsed >= 2) return
-    setPassesUsed((p) => p + 1)
-    soundEngine.playKeyPress()
-    drawNextCard(card.id)
-  }
-
-  const handleResetTurn = () => {
-    setTimerRunning(false)
-    setSecondsLeft(duration)
-    setPassesUsed(0)
-    setGuessedCards([])
-    setTurnEnded(false)
-    setAwarded(false)
-    drawNextCard(card?.id)
-  }
-
-  const handleChangeDuration = (sec: 60 | 90) => {
-    setDuration(sec)
-    setSecondsLeft(sec)
-    setTimerRunning(false)
-  }
-
-  const earnedPoints = guessedCards.length * POINTS_PER_CARD
-
-  const handleConfirmAward = (returnToHub: boolean) => {
-    if (!selectedWinnerId) return
-    setAwarded(true)
-    if (earnedPoints > 0) {
-      soundEngine.playVictory()
-      launchConfetti('normal')
-      onAwardPoints(selectedWinnerId, earnedPoints, returnToHub)
-    } else if (returnToHub) {
-      onAwardPoints(selectedWinnerId, 0, true)
-    }
-  }
-
+  const actor = state.players.find((p) => p.id === session.actorId)
   const recipients =
     state.mode === 'teams'
       ? state.teams.map((t) => ({ id: t.id, name: t.name, color: t.color }))
-      : state.players.map((p) => ({ id: p.id, name: p.name, color: '#FF5C8A' }))
+      : state.players.map((p) => ({
+          id: p.id,
+          name: `${p.icon} ${p.name}`,
+          color: '#FF5C8A',
+        }))
 
-  const canPass = !limitPasses || passesUsed < 2
-  const isTimeUrgent = secondsLeft <= 10 && secondsLeft > 0
+  const earnedPoints = session.guessedCards.length * 10
+  const canPass = !session.limitPasses || session.passesUsed < 2
+  const isTimeUrgent = session.secondsLeft <= 10 && session.secondsLeft > 0
 
-  if (!card && !turnEnded) {
+  // --- PHASE 1: ACTOR CHOOSES CARD ON PHONE ---
+  if (session.phase === 'select') {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-12 text-center">
-        <div className="party-card rounded-3xl p-8">
-          <Sparkles className="mx-auto h-12 w-12 text-rose-300" />
-          <h2 className="mt-4 font-display text-3xl font-black text-white">
-            ¡Actuaron todas las {MIMICA_CARDS.length} tarjetas de Mímica!
-          </h2>
-          <button
-            type="button"
-            onClick={() => {
-              onResetDeck()
-              setCard(MIMICA_CARDS[Math.floor(Math.random() * MIMICA_CARDS.length)])
-              setGuessedCards([])
-              setPassesUsed(0)
-              setTurnEnded(false)
-              setAwarded(false)
-            }}
-            className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-rose-400 px-6 py-3.5 font-display text-lg font-black text-slate-950"
-          >
-            <RotateCcw className="h-5 w-5" />
-            <span>Mezclar tarjetas de nuevo</span>
-          </button>
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <div className="party-card rounded-3xl border-rose-400/35 p-7 text-center sm:p-10">
+          <div className="inline-flex items-center gap-2 rounded-full border border-rose-400/40 bg-rose-400/15 px-4 py-1 text-xs font-extrabold tracking-widest text-rose-300 uppercase">
+            Dígalo con Mímica · Tarjeta Secreta
+          </div>
+
+          <div className="mt-6 flex flex-col items-center">
+            <div className="flex h-24 w-24 items-center justify-center rounded-3xl border-2 border-rose-300/60 bg-rose-400/15 text-6xl shadow-xl">
+              {actor?.icon ?? '🎭'}
+            </div>
+            <h1 className="mt-4 font-display text-3xl font-black text-white sm:text-5xl">
+              {actor?.name ?? 'El actor'} está eligiendo su tarjeta
+            </h1>
+            <p className="mt-2 flex items-center gap-2 text-base text-rose-200 sm:text-lg">
+              <Smartphone className="h-5 w-5" />
+              <span>La consigna solo aparecerá en su celular — en la TV se verá la categoría y el reloj</span>
+            </p>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+            <span className="text-xs font-bold text-slate-400 uppercase">¿Quién actúa?</span>
+            {state.players.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => socket.emit('mimica:set-actor', { playerId: p.id })}
+                className={`cursor-pointer rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
+                  p.id === session.actorId
+                    ? 'border-rose-300 bg-rose-400/20 text-white'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                {p.icon} {p.name}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-7 border-t border-white/10 pt-5">
+            <button
+              type="button"
+              onClick={() => socket.emit('mimica:select-card', { random: true })}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-rose-400/35 bg-rose-400/10 px-5 py-2.5 text-sm font-bold text-rose-200 hover:bg-rose-400/20"
+            >
+              <Drama className="h-4 w-4" />
+              <span>Respaldo TV: sortear tarjeta aleatoria y empezar</span>
+            </button>
+          </div>
         </div>
       </div>
     )
   }
 
+  // --- PHASE 2 & 3: ACTING (TV ONLY SHOWS CATEGORY + CLOCK) & SUMMARY ---
   return (
     <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
       {/* Mode & Settings Header */}
@@ -189,30 +110,34 @@ export function MimicaGame({
           <span className="rounded-full border border-rose-400/40 bg-rose-400/15 px-3.5 py-1 text-xs font-extrabold tracking-wider text-rose-300 uppercase">
             Dígalo con Mímica
           </span>
-          <span className="text-xs font-medium text-slate-400">
-            ({state.usedIds.mimica.length}/{MIMICA_CARDS.length} tarjetas)
+          {actor && (
+            <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-sm font-bold text-white">
+              Actúa: {actor.icon} {actor.name}
+            </span>
+          )}
+          <span className="text-xs text-slate-400">
+            ({state.usedIds.mimica.length}/{MIMICA_CARDS.length})
           </span>
         </div>
 
-        {/* Mode Toggle: 1 tarjeta vs Modo ráfaga */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-xl border border-white/10 bg-[#080E1E] p-1">
             <button
               type="button"
-              onClick={() => setPlayMode('single')}
-              className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-                playMode === 'single'
+              onClick={() => socket.emit('mimica:config', { playMode: 'single' })}
+              className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                session.playMode === 'single'
                   ? 'bg-rose-400 text-slate-950'
                   : 'text-slate-300 hover:bg-white/10'
               }`}
             >
-              1 tarjeta por turno
+              1 tarjeta
             </button>
             <button
               type="button"
-              onClick={() => setPlayMode('blitz')}
-              className={`flex cursor-pointer items-center gap-1 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-                playMode === 'blitz'
+              onClick={() => socket.emit('mimica:config', { playMode: 'blitz' })}
+              className={`flex cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                session.playMode === 'blitz'
                   ? 'bg-rose-400 text-slate-950'
                   : 'text-slate-300 hover:bg-white/10'
               }`}
@@ -224,36 +149,37 @@ export function MimicaGame({
 
           <button
             type="button"
-            onClick={() => setLimitPasses((v) => !v)}
+            onClick={() =>
+              socket.emit('mimica:config', { limitPasses: !session.limitPasses })
+            }
             className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-              limitPasses
+              session.limitPasses
                 ? 'border-amber-400/40 bg-amber-400/15 text-amber-200'
                 : 'border-white/15 bg-white/5 text-slate-400'
             }`}
           >
-            {limitPasses ? 'Límite: 2 pases' : 'Pases libres'}
+            {session.limitPasses ? 'Límite: 2 pases' : 'Pases libres'}
           </button>
         </div>
       </div>
 
-      {/* Main Stage */}
       <div className="mt-5 grid gap-5 lg:grid-cols-12">
-        {/* Left: Timer + Score of current turn */}
+        {/* Left: Giant Clock & Points */}
         <div className="party-card flex flex-col justify-between rounded-3xl p-6 lg:col-span-5">
           <div>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-slate-300">
                 <Timer className="h-4 w-4 text-rose-300" />
-                <span>Tiempo de actuación</span>
+                <span>Tiempo</span>
               </div>
               <div className="flex gap-1.5">
                 {([60, 90] as const).map((sec) => (
                   <button
                     key={sec}
                     type="button"
-                    onClick={() => handleChangeDuration(sec)}
+                    onClick={() => socket.emit('mimica:config', { duration: sec })}
                     className={`cursor-pointer rounded-lg px-3 py-1 text-xs font-extrabold transition ${
-                      duration === sec
+                      session.duration === sec
                         ? 'bg-rose-400 text-slate-950'
                         : 'bg-white/5 text-slate-400 hover:bg-white/10'
                     }`}
@@ -266,55 +192,36 @@ export function MimicaGame({
 
             <div
               className={`my-5 text-center font-display text-7xl font-black tabular-nums ${
-                secondsLeft === 0
+                session.secondsLeft === 0
                   ? 'text-rose-400'
                   : isTimeUrgent
                     ? 'text-amber-300'
                     : 'text-white'
               }`}
             >
-              {String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:
-              {String(secondsLeft % 60).padStart(2, '0')}
+              {String(Math.floor(session.secondsLeft / 60)).padStart(2, '0')}:
+              {String(session.secondsLeft % 60).padStart(2, '0')}
             </div>
 
-            <div className="flex gap-2">
+            {session.phase === 'acting' && (
               <button
                 type="button"
-                onClick={() => {
-                  if (secondsLeft === 0 || turnEnded) {
-                    handleResetTurn()
-                    setTimerRunning(true)
-                  } else {
-                    setTimerRunning((r) => !r)
-                  }
-                }}
-                className={`flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl py-3.5 font-display text-lg font-black transition ${
-                  timerRunning
+                onClick={() => socket.emit('mimica:toggle-timer')}
+                className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl py-3.5 font-display text-lg font-black transition ${
+                  session.timerRunning
                     ? 'bg-amber-400 text-slate-950'
                     : 'bg-rose-400 text-slate-950 hover:brightness-110'
                 }`}
               >
-                {timerRunning ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
-                <span>{timerRunning ? 'Pausar' : 'Iniciar reloj'}</span>
+                {session.timerRunning ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+                <span>{session.timerRunning ? 'Pausar reloj' : 'Reanudar reloj'}</span>
               </button>
-              <button
-                type="button"
-                onClick={handleResetTurn}
-                title="Reiniciar turno"
-                aria-label="Reiniciar turno"
-                className="cursor-pointer rounded-2xl border border-white/15 bg-white/5 px-4 text-slate-200 transition hover:bg-white/10"
-              >
-                <RotateCcw className="h-5 w-5" />
-              </button>
-            </div>
+            )}
           </div>
 
-          {/* Live Turn Counter */}
           <div className="mt-6 grid grid-cols-2 gap-3 border-t border-white/10 pt-5">
             <div className="rounded-2xl border border-emerald-400/25 bg-emerald-400/10 p-3 text-center">
-              <div className="text-xs font-bold text-emerald-200/80 uppercase">
-                Acumulado
-              </div>
+              <div className="text-xs font-bold text-emerald-200/80 uppercase">Acumulado</div>
               <div className="mt-0.5 font-display text-3xl font-black text-emerald-300">
                 +{earnedPoints}
               </div>
@@ -322,103 +229,67 @@ export function MimicaGame({
             <div className="rounded-2xl border border-white/10 bg-white/5 p-3 text-center">
               <div className="text-xs font-bold text-slate-400 uppercase">Pases</div>
               <div className="mt-0.5 font-display text-3xl font-black text-white">
-                {passesUsed}
-                {limitPasses ? <span className="text-lg text-slate-400"> / 2</span> : ''}
+                {session.passesUsed}
+                {session.limitPasses ? <span className="text-lg text-slate-400"> / 2</span> : ''}
               </div>
             </div>
           </div>
         </div>
 
-        {/* Right: Secret Hold-to-Reveal Card & Action Buttons */}
+        {/* Right: Category Display (NO secret leak!) OR Round Summary */}
         <div className="flex flex-col gap-5 lg:col-span-7">
-          {!turnEnded && card ? (
-            <div className="party-card flex flex-1 flex-col justify-between rounded-3xl p-6">
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full border border-rose-400/35 bg-rose-500/15 px-3.5 py-1 text-sm font-bold text-rose-200">
-                  Categoría: {card.category}
-                </span>
-                <span className="text-xs font-bold text-slate-400 uppercase">
-                  {playMode === 'blitz' ? 'Modo ráfaga' : '1 tarjeta'}
-                </span>
+          {session.phase === 'acting' ? (
+            <div className="party-card flex flex-1 flex-col justify-between rounded-3xl p-6 text-center">
+              <div className="my-auto py-6">
+                <div className="text-sm font-extrabold tracking-widest text-rose-300 uppercase">
+                  Categoría en juego
+                </div>
+                <div className="mt-3 font-display text-4xl font-black text-white sm:text-5xl">
+                  {session.currentCard?.category ?? 'Mímica'}
+                </div>
+                <div className="mt-5 inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-semibold text-slate-300">
+                  <Smartphone className="h-4 w-4 text-rose-300" />
+                  <span>
+                    La tarjeta secreta solo está visible en el celular de {actor?.icon}{' '}
+                    {actor?.name}
+                  </span>
+                </div>
               </div>
 
-              {/* Hold-to-Reveal Secret Card */}
-              <button
-                type="button"
-                onPointerDown={() => setIsPeeking(true)}
-                onPointerUp={() => setIsPeeking(false)}
-                onPointerLeave={() => setIsPeeking(false)}
-                onPointerCancel={() => setIsPeeking(false)}
-                onBlur={() => setIsPeeking(false)}
-                onKeyDown={(e) => {
-                  if (e.key === ' ' || e.key === 'Enter') setIsPeeking(true)
-                }}
-                onKeyUp={() => setIsPeeking(false)}
-                className={`my-5 flex min-h-[190px] w-full cursor-pointer flex-col items-center justify-center rounded-3xl border-2 px-6 py-6 text-center transition select-none ${
-                  isPeeking
-                    ? 'border-rose-300 bg-rose-500/20 shadow-xl shadow-rose-500/20'
-                    : 'border-dashed border-rose-400/45 bg-[#080E1E] hover:bg-rose-500/10'
-                }`}
-              >
-                {isPeeking ? (
-                  <>
-                    <span className="text-xs font-extrabold tracking-widest text-rose-300 uppercase">
-                      {card.category}
-                    </span>
-                    <span className="mt-2 font-display text-3xl font-black text-white sm:text-4xl">
-                      {card.prompt}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Eye className="h-10 w-10 text-rose-300" />
-                    <span className="mt-3 font-display text-xl font-black text-white sm:text-2xl">
-                      Mantener presionado para ver la tarjeta
-                    </span>
-                    <span className="mt-1 text-sm text-slate-400">
-                      Solo para quien actúa · Soltá para ocultar antes de empezar
-                    </span>
-                  </>
+              {/* TV Backup Controls */}
+              <div className="border-t border-white/10 pt-5">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={() => socket.emit('mimica:guessed')}
+                    className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 px-5 py-4 font-display text-lg font-black text-slate-950 transition hover:brightness-110 sm:col-span-2"
+                  >
+                    <CheckCircle2 className="h-6 w-6" />
+                    <span>¡Adivinado! (+10 pts)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => socket.emit('mimica:pass')}
+                    disabled={!canPass}
+                    className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-4 py-4 font-display text-base font-bold text-slate-200 hover:bg-white/10 disabled:opacity-35"
+                  >
+                    <SkipForward className="h-5 w-5" />
+                    <span>{canPass ? 'Pasar' : 'Sin pases'}</span>
+                  </button>
+                </div>
+
+                {session.playMode === 'blitz' && session.guessedCards.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => socket.emit('mimica:end-turn')}
+                    className="mt-3 w-full cursor-pointer rounded-xl border border-amber-400/30 bg-amber-400/10 py-2.5 text-sm font-bold text-amber-200 hover:bg-amber-400/20"
+                  >
+                    Terminar turno y sumar +{earnedPoints} pts
+                  </button>
                 )}
-              </button>
-
-              {/* Big Action Buttons: ¡Adivinado! (+10 pts) & Pasar */}
-              <div className="grid gap-3 sm:grid-cols-3">
-                <button
-                  type="button"
-                  onClick={handleGuessedCard}
-                  className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 px-5 py-4 font-display text-xl font-black text-slate-950 shadow-lg shadow-emerald-400/25 transition hover:brightness-110 active:scale-[0.98] sm:col-span-2"
-                >
-                  <CheckCircle2 className="h-6 w-6" />
-                  <span>¡Adivinado! (+{POINTS_PER_CARD} pts)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handlePass}
-                  disabled={!canPass}
-                  className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-4 py-4 font-display text-lg font-bold text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-35"
-                >
-                  <SkipForward className="h-5 w-5" />
-                  <span>{canPass ? 'Pasar' : 'Sin pases'}</span>
-                </button>
               </div>
-
-              {playMode === 'blitz' && guessedCards.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTimerRunning(false)
-                    setTurnEnded(true)
-                  }}
-                  className="mt-3 w-full cursor-pointer rounded-xl border border-amber-400/30 bg-amber-400/10 py-2.5 text-sm font-bold text-amber-200 transition hover:bg-amber-400/20"
-                >
-                  Terminar turno y sumar +{earnedPoints} pts ahora
-                </button>
-              )}
             </div>
           ) : (
-            /* Turn Summary & Award Panel */
             <div className="party-card-gold flex flex-1 flex-col justify-between rounded-3xl p-6">
               <div>
                 <div className="flex items-center gap-2.5">
@@ -428,9 +299,9 @@ export function MimicaGame({
                   </h2>
                 </div>
 
-                {guessedCards.length > 0 ? (
+                {session.guessedCards.length > 0 ? (
                   <ul className="mt-4 flex flex-wrap gap-2">
-                    {guessedCards.map((c) => (
+                    {session.guessedCards.map((c) => (
                       <li
                         key={c.id}
                         className="flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-400/15 px-3 py-1.5 text-sm font-bold text-emerald-100"
@@ -442,10 +313,10 @@ export function MimicaGame({
                   </ul>
                 ) : (
                   <p className="mt-3 text-base text-slate-300">
-                    ¡Se terminó el tiempo sin adivinar esta vez!
-                    {card && (
+                    ¡Se terminó el tiempo sin adivinar!
+                    {session.currentCard && (
                       <span className="mt-1 block font-bold text-rose-200">
-                        La tarjeta era: {card.prompt}
+                        La tarjeta era: {session.currentCard.prompt}
                       </span>
                     )}
                   </p>
@@ -483,12 +354,17 @@ export function MimicaGame({
               </div>
 
               <div className="mt-6 flex flex-wrap gap-3">
-                {!awarded ? (
+                {!session.awarded ? (
                   <>
                     <button
                       type="button"
-                      onClick={() => handleConfirmAward(true)}
-                      className="flex-1 cursor-pointer rounded-2xl bg-gradient-to-r from-amber-300 to-amber-500 px-5 py-3.5 font-display text-lg font-black text-slate-950 shadow-lg transition hover:brightness-110"
+                      onClick={() =>
+                        socket.emit('mimica:award', {
+                          targetId: selectedWinnerId,
+                          returnToHub: true,
+                        })
+                      }
+                      className="flex-1 cursor-pointer rounded-2xl bg-gradient-to-r from-amber-300 to-amber-500 px-5 py-3.5 font-display text-lg font-black text-slate-950"
                     >
                       {earnedPoints > 0
                         ? `Sumar +${earnedPoints} pts y volver a Ruleta`
@@ -497,8 +373,13 @@ export function MimicaGame({
                     {earnedPoints > 0 && (
                       <button
                         type="button"
-                        onClick={() => handleConfirmAward(false)}
-                        className="cursor-pointer rounded-2xl border border-rose-400/40 bg-rose-400/15 px-5 py-3.5 text-sm font-bold text-rose-200 transition hover:bg-rose-400/25"
+                        onClick={() =>
+                          socket.emit('mimica:award', {
+                            targetId: selectedWinnerId,
+                            returnToHub: false,
+                          })
+                        }
+                        className="cursor-pointer rounded-2xl border border-rose-400/40 bg-rose-400/15 px-5 py-3.5 text-sm font-bold text-rose-200"
                       >
                         Sumar y seguir acá
                       </button>
@@ -507,10 +388,10 @@ export function MimicaGame({
                 ) : (
                   <button
                     type="button"
-                    onClick={handleResetTurn}
+                    onClick={() => socket.emit('mimica:next-round')}
                     className="w-full cursor-pointer rounded-2xl bg-rose-400 px-5 py-3.5 font-display text-lg font-black text-slate-950"
                   >
-                    ¡Listo! Jugar otro turno de Mímica →
+                    ¡Listo! Otro turno de Mímica →
                   </button>
                 )}
               </div>

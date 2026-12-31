@@ -243,6 +243,29 @@ class PartySoundEngine {
       osc2.stop(start + dur + 0.03)
     })
   }
+
+  /** Fast attention-grabbing ding-ding when a player wins the Cara a Cara buzzer */
+  public playBuzzerWin() {
+    const ctx = this.getContext()
+    if (!ctx) return
+    const now = ctx.currentTime
+    ;[880, 1318.5].forEach((freq, idx) => {
+      const start = now + idx * 0.07
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(freq, start)
+
+      gain.gain.setValueAtTime(0.001, start)
+      gain.gain.linearRampToValueAtTime(0.26, start + 0.015)
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34)
+
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(start)
+      osc.stop(start + 0.36)
+    })
+  }
 }
 
 export const soundEngine = new PartySoundEngine()

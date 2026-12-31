@@ -3,43 +3,33 @@ import {
   Award,
   Check,
   Eye,
-  EyeOff,
+  Play,
+  RefreshCw,
   RotateCcw,
   Search,
-  Sparkles,
+  Smartphone,
   X,
+  Zap,
 } from 'lucide-react'
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
-import { CIEN_ARGENTINOS_ROUNDS, type CienRound } from '../../data/cienArgentinos'
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { CIEN_ARGENTINOS_ROUNDS } from '../../data/cienArgentinos'
 import type { TournamentState } from '../../types/game'
-import { launchConfetti } from '../../utils/confetti'
-import { soundEngine } from '../../utils/sound'
-import { normalizeSpanish, pickUnusedItem } from '../../utils/storage'
+import { getSocket } from '../../utils/socket'
+import { getPlayerTeam } from '../../utils/storage'
 
 interface CienArgentinosGameProps {
   state: TournamentState
-  onMarkUsed: (id: string) => void
-  onResetDeck: () => void
-  onAwardPoints: (targetId: string, points: number, returnToHub: boolean) => void
 }
 
-export function CienArgentinosGame({
-  state,
-  onMarkUsed,
-  onResetDeck,
-  onAwardPoints,
-}: CienArgentinosGameProps) {
-  const [round, setRound] = useState<CienRound | null>(() =>
-    pickUnusedItem(CIEN_ARGENTINOS_ROUNDS, state.usedIds.cienArgentinos)
-  )
-  const [revealedIndices, setRevealedIndices] = useState<number[]>([])
-  const [postRevealIndices, setPostRevealIndices] = useState<number[]>([])
-  const [strikes, setStrikes] = useState(0)
+export function CienArgentinosGame({ state }: CienArgentinosGameProps) {
+  const socket = getSocket()
+  const session = state.session?.cien
+
   const [strikeOverlayCount, setStrikeOverlayCount] = useState<number | null>(null)
+  const lastStrikeAtRef = useRef<number | null>(session?.lastStrikeAt ?? null)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchFeedback, setSearchFeedback] = useState<string | null>(null)
-  const [showHostCheatsheet, setShowHostCheatsheet] = useState(false)
-  const [awarded, setAwarded] = useState(false)
+  const [showTvBackup, setShowTvBackup] = useState(false)
   const [selectedWinnerId, setSelectedWinnerId] = useState<string>(() => {
     if (state.mode === 'teams') {
       return state.teams[state.currentTurnIndex % Math.max(1, state.teams.length)]?.id ?? ''
@@ -47,152 +37,269 @@ export function CienArgentinosGame({
     return state.players[state.currentTurnIndex % Math.max(1, state.players.length)]?.id ?? ''
   })
 
-  // Mark initial round as used once loaded
+  // Trigger dramatic giant red X overlay when a strike arrives from server/phone
   useEffect(() => {
-    if (round && !state.usedIds.cienArgentinos.includes(round.id)) {
-      onMarkUsed(round.id)
+    if (!session?.lastStrikeAt) return
+    if (session.lastStrikeAt !== lastStrikeAtRef.current) {
+      lastStrikeAtRef.current = session.lastStrikeAt
+      setStrikeOverlayCount(Math.max(1, session.strikes))
+      const t = window.setTimeout(() => setStrikeOverlayCount(null), 1150)
+      return () => window.clearTimeout(t)
     }
-  }, [round, state.usedIds.cienArgentinos, onMarkUsed])
+  }, [session?.lastStrikeAt, session?.strikes])
 
-  const isStealPhase = strikes >= 3
-
-  // Round pot only sums answers revealed during play (not "Mostrar todas al finalizar")
-  const pot = useMemo(() => {
-    if (!round) return 0
-    return revealedIndices.reduce((sum, idx) => sum + (round.answers[idx]?.points ?? 0), 0)
-  }, [round, revealedIndices])
-
-  // Switch default suggested winner to rival team automatically when Steal phase activates
+  // Auto-suggest rival team when Steal phase activates
   useEffect(() => {
-    if (isStealPhase && state.mode === 'teams' && state.teams.length > 1) {
+    if (session?.stealActive && state.mode === 'teams' && state.teams.length > 1) {
       const rivalIdx = (state.currentTurnIndex + 1) % state.teams.length
       setSelectedWinnerId(state.teams[rivalIdx].id)
     }
-  }, [isStealPhase, state.mode, state.teams, state.currentTurnIndex])
+  }, [session?.stealActive, state.mode, state.teams, state.currentTurnIndex])
 
-  const revealAnswer = useCallback(
-    (index: number) => {
-      if (!round) return
-      if (revealedIndices.includes(index) || postRevealIndices.includes(index)) return
-      setRevealedIndices((prev) => [...prev, index])
-      soundEngine.playCardFlip()
-      window.setTimeout(() => soundEngine.playCorrect(), 90)
-      setSearchFeedback(`¡Destapada #${index + 1}: ${round.answers[index].text} (+${round.answers[index].points})!`)
-    },
-    [round, revealedIndices, postRevealIndices]
-  )
+  const pot = useMemo(() => {
+    if (!session?.round) return 0
+    return session.revealedIndices.reduce(
+      (sum, idx) => sum + (session.round?.answers[idx]?.points ?? 0),
+      0
+    )
+  }, [session])
 
-  const triggerStrike = useCallback(() => {
-    const nextStrikes = Math.min(3, strikes + 1)
-    setStrikes(nextStrikes)
-    setStrikeOverlayCount(nextStrikes)
-    soundEngine.playWrong()
-    window.setTimeout(() => {
-      setStrikeOverlayCount(null)
-    }, 1150)
-  }, [strikes])
+  if (!session) return null
+
+  const conductor = state.players.find((p) => p.id === session.conductorId)
+  const challengerA = state.players.find((p) => p.id === session.challengerIds[0])
+  const challengerB = state.players.find((p) => p.id === session.challengerIds[1])
+  const buzzerWinner = session.buzzerWinnerId
+    ? state.players.find((p) => p.id === session.buzzerWinnerId)
+    : null
+
+  const recipients =
+    state.mode === 'teams'
+      ? state.teams.map((t) => ({ id: t.id, name: t.name, color: t.color }))
+      : state.players.map((p) => ({
+          id: p.id,
+          name: `${p.icon} ${p.name}`,
+          color: '#F5C451',
+        }))
 
   const handleHostSearch = (e: FormEvent) => {
     e.preventDefault()
-    if (!round) return
-    const query = normalizeSpanish(searchQuery)
-    if (!query || query.length < 2) return
-
-    const matchIndex = round.answers.findIndex((ans, idx) => {
-      if (revealedIndices.includes(idx) || postRevealIndices.includes(idx)) return false
-      const normText = normalizeSpanish(ans.text)
-      if (normText.includes(query) || query.includes(normText)) return true
-      return ans.keywords.some((kw) => {
-        const normKw = normalizeSpanish(kw)
-        return normKw.includes(query) || query.includes(normKw)
-      })
-    })
-
-    if (matchIndex >= 0) {
-      revealAnswer(matchIndex)
-      setSearchQuery('')
-    } else {
-      setSearchFeedback(`"${searchQuery.trim()}" no está en el tablero. ¿Sumamos un strike?`)
-    }
+    if (!searchQuery.trim()) return
+    socket.emit(
+      'cien:search-reveal',
+      { query: searchQuery },
+      (res?: { ok: boolean; index?: number; answer?: { text: string; points: number } }) => {
+        if (res?.ok && res.answer) {
+          setSearchFeedback(`¡Destapada #${(res.index ?? 0) + 1}: ${res.answer.text} (+${res.answer.points})!`)
+          setSearchQuery('')
+        } else {
+          setSearchFeedback(`"${searchQuery.trim()}" no coincide. ¿Sumamos un strike?`)
+        }
+      }
+    )
   }
 
-  const handleRevealAllRemaining = () => {
-    if (!round) return
-    const remaining = round.answers
-      .map((_, i) => i)
-      .filter((i) => !revealedIndices.includes(i) && !postRevealIndices.includes(i))
-    if (remaining.length === 0) return
-    setPostRevealIndices((prev) => [...prev, ...remaining])
-    soundEngine.playCardFlip()
-  }
-
-  const handleNextRound = () => {
-    const next = pickUnusedItem(CIEN_ARGENTINOS_ROUNDS, state.usedIds.cienArgentinos)
-    setRound(next)
-    setRevealedIndices([])
-    setPostRevealIndices([])
-    setStrikes(0)
-    setSearchQuery('')
-    setSearchFeedback(null)
-    setAwarded(false)
-    if (state.mode === 'teams') {
-      const active = state.teams[state.currentTurnIndex % Math.max(1, state.teams.length)]
-      if (active) setSelectedWinnerId(active.id)
-    } else {
-      const active = state.players[state.currentTurnIndex % Math.max(1, state.players.length)]
-      if (active) setSelectedWinnerId(active.id)
-    }
-  }
-
-  const handleAssignPot = (returnToHub: boolean) => {
-    if (!selectedWinnerId || pot <= 0) return
-    setAwarded(true)
-    soundEngine.playVictory()
-    launchConfetti('normal')
-    onAwardPoints(selectedWinnerId, pot, returnToHub)
-  }
-
-  if (!round) {
+  // --- PHASE 1: SELECT QUESTION FROM CONDUCTOR PHONE ---
+  if (session.phase === 'select') {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-12 text-center">
-        <div className="party-card-gold rounded-3xl p-8">
-          <Sparkles className="mx-auto h-12 w-12 text-amber-300" />
-          <h2 className="mt-4 font-display text-3xl font-black text-white">
-            ¡Jugaron todas las rondas de 100 Argentinos Dicen!
-          </h2>
-          <p className="mt-2 text-slate-300">
-            Completaron las {CIEN_ARGENTINOS_ROUNDS.length} preguntas disponibles sin repetir.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              onResetDeck()
-              const fresh = CIEN_ARGENTINOS_ROUNDS[Math.floor(Math.random() * CIEN_ARGENTINOS_ROUNDS.length)]
-              setRound(fresh)
-              setRevealedIndices([])
-              setPostRevealIndices([])
-              setStrikes(0)
-              setAwarded(false)
-            }}
-            className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-amber-400 px-6 py-3.5 font-display text-lg font-black text-slate-950 transition hover:brightness-110"
-          >
-            <RotateCcw className="h-5 w-5" />
-            <span>Mezclar mazo y seguir jugando</span>
-          </button>
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <div className="party-card-gold rounded-3xl p-7 text-center sm:p-10">
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-400/15 px-4 py-1 text-xs font-extrabold tracking-widest text-amber-300 uppercase">
+            100 Argentinos Dicen · Fase de Selección
+          </div>
+
+          <div className="mt-6 flex flex-col items-center">
+            <div className="flex h-24 w-24 items-center justify-center rounded-3xl border-2 border-amber-300/60 bg-amber-400/15 text-6xl shadow-xl">
+              {conductor?.icon ?? '🎤'}
+            </div>
+            <h1 className="mt-4 font-display text-3xl font-black text-white sm:text-5xl">
+              {conductor?.name ?? 'El conductor'} está eligiendo la pregunta
+            </h1>
+            <p className="mt-2 flex items-center gap-2 text-base text-amber-200 sm:text-lg">
+              <Smartphone className="h-5 w-5" />
+              <span>Tiene 4 opciones secretas en su celular</span>
+            </p>
+          </div>
+
+          {/* Change conductor quickly */}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+            <span className="text-xs font-bold text-slate-400 uppercase">Cambiar conductor:</span>
+            {state.players.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => socket.emit('cien:set-conductor', { playerId: p.id })}
+                className={`cursor-pointer rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
+                  p.id === session.conductorId
+                    ? 'border-amber-300 bg-amber-400/20 text-white'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                {p.icon} {p.name}
+              </button>
+            ))}
+          </div>
+
+          {/* TV Backup: Choose directly on TV */}
+          <div className="mt-8 border-t border-white/10 pt-6">
+            <button
+              type="button"
+              onClick={() => setShowTvBackup((v) => !v)}
+              className="cursor-pointer text-xs font-bold text-slate-400 underline underline-offset-4 hover:text-amber-300"
+            >
+              {showTvBackup
+                ? 'Ocultar respaldo de TV'
+                : 'Respaldo TV: elegir pregunta desde la pantalla'}
+            </button>
+
+            {showTvBackup && (
+              <div className="mt-4 space-y-3 text-left">
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {session.options.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => socket.emit('cien:select-round', { roundId: opt.id })}
+                      className="cursor-pointer rounded-2xl border border-amber-400/30 bg-[#0A1124] p-4 text-left transition hover:border-amber-300 hover:bg-amber-400/10"
+                    >
+                      <div className="text-[11px] font-bold text-amber-300 uppercase">
+                        {opt.category}
+                      </div>
+                      <div className="mt-1 font-display text-base font-bold text-white">
+                        {opt.question}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => socket.emit('cien:reroll-options')}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-white/10"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Ver otras 4 preguntas</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     )
   }
 
-  const activeTeam =
-    state.mode === 'teams'
-      ? state.teams[state.currentTurnIndex % Math.max(1, state.teams.length)]
-      : null
+  // --- PHASE 2: CARA A CARA (PULSADOR EN CELULARES) ---
+  if (session.phase === 'buzzer' && session.round) {
+    const teamA = challengerA ? getPlayerTeam(challengerA.id, state.teams) : undefined
+    const teamB = challengerB ? getPlayerTeam(challengerB.id, state.teams) : undefined
 
-  const recipients =
-    state.mode === 'teams'
-      ? state.teams.map((t) => ({ id: t.id, name: t.name, color: t.color }))
-      : state.players.map((p) => ({ id: p.id, name: p.name, color: '#F5C451' }))
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <div className="party-card-gold rounded-3xl p-6 text-center sm:p-10">
+          <div className="inline-flex items-center gap-2 rounded-full border border-rose-400/50 bg-rose-500/20 px-4 py-1 text-xs font-extrabold tracking-widest text-rose-200 uppercase">
+            <Zap className="h-4 w-4" />
+            <span>Cara a Cara · Pulsador en vivo</span>
+          </div>
+
+          <h1 className="mt-4 font-display text-2xl font-black text-white sm:text-4xl">
+            “{session.round.question}”
+          </h1>
+
+          {/* Two Challengers Face-Off */}
+          <div className="mt-8 grid items-center gap-4 sm:grid-cols-3">
+            {[
+              { p: challengerA, team: teamA },
+              { p: null, team: null },
+              { p: challengerB, team: teamB },
+            ].map((slot, idx) => {
+              if (idx === 1) {
+                return (
+                  <div key="vs" className="font-display text-4xl font-black text-amber-300">
+                    VS
+                  </div>
+                )
+              }
+              if (!slot.p) return <div key={idx} />
+              const isWinner = buzzerWinner?.id === slot.p.id
+              const isLoser = Boolean(buzzerWinner) && !isWinner
+              return (
+                <div
+                  key={slot.p.id}
+                  className={`rounded-3xl border-2 p-6 transition ${
+                    isWinner
+                      ? 'scale-105 border-amber-300 bg-amber-400/20 shadow-[0_0_40px_rgba(245,196,81,0.35)]'
+                      : isLoser
+                        ? 'border-white/5 bg-white/[0.02] opacity-40'
+                        : 'border-white/15 bg-[#0A1124]/85'
+                  }`}
+                >
+                  <div className="text-6xl">{slot.p.icon}</div>
+                  <div className="mt-2 font-display text-3xl font-black text-white">
+                    {slot.p.name}
+                  </div>
+                  {slot.team && state.mode === 'teams' && (
+                    <div
+                      className="mt-1.5 inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-extrabold text-slate-950"
+                      style={{ backgroundColor: slot.team.color }}
+                    >
+                      {slot.team.name}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {buzzerWinner ? (
+            <div className="mt-8 rounded-3xl border-2 border-emerald-400/60 bg-emerald-500/15 p-6">
+              <div className="text-xs font-extrabold tracking-widest text-emerald-300 uppercase">
+                ¡Pulsador más rápido!
+              </div>
+              <div className="mt-2 font-display text-4xl font-black text-white">
+                {buzzerWinner.icon} ¡{buzzerWinner.name} tocó primero!
+              </div>
+              <div className="mt-5 flex flex-wrap justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => socket.emit('cien:go-to-board')}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-amber-400 px-8 py-4 font-display text-xl font-black text-slate-950 shadow-xl transition hover:brightness-110"
+                >
+                  <Play className="h-5 w-5 fill-current" />
+                  <span>Ir al Tablero</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => socket.emit('cien:reset-buzzer')}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-5 py-4 text-sm font-bold text-slate-200 hover:bg-white/10"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  <span>Repetir pulsador</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-8 flex flex-col items-center gap-3">
+              <div className="rounded-2xl border border-rose-400/40 bg-rose-500/15 px-6 py-3 font-display text-xl font-black text-rose-200">
+                ¡Toquen el botón rojo “¡YO SÉ!” en sus celulares!
+              </div>
+              <button
+                type="button"
+                onClick={() => socket.emit('cien:go-to-board')}
+                className="cursor-pointer text-xs font-semibold text-slate-400 underline underline-offset-4 hover:text-amber-300"
+              >
+                Saltar Cara a Cara e ir directo al tablero
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  // --- PHASE 3: MAIN BOARD ---
+  const round = session.round
+  if (!round) return null
 
   return (
     <div className="relative mx-auto max-w-6xl px-4 py-5 sm:px-6">
@@ -215,22 +322,26 @@ export function CienArgentinosGame({
         </div>
       )}
 
-      {/* Top Banner: Pot + Question + Strikes */}
+      {/* Top Banner */}
       <div className="party-card-gold rounded-3xl p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-1 text-xs font-extrabold tracking-wider text-amber-300 uppercase">
               100 Argentinos Dicen
             </span>
             <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold text-slate-300">
               {round.category}
             </span>
-            <span className="text-xs font-medium text-slate-400">
+            {conductor && (
+              <span className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-200">
+                Conductor: {conductor.icon} {conductor.name}
+              </span>
+            )}
+            <span className="text-xs text-slate-400">
               ({state.usedIds.cienArgentinos.length}/{CIEN_ARGENTINOS_ROUNDS.length})
             </span>
           </div>
 
-          {/* Pot Counter */}
           <div className="flex items-center gap-3 rounded-2xl border border-amber-300/45 bg-[#080E1E] px-5 py-2 shadow-inner">
             <span className="text-xs font-bold tracking-wider text-amber-200/80 uppercase">
               Pozo de la ronda
@@ -245,7 +356,7 @@ export function CienArgentinosGame({
           “{round.question}”
         </h1>
 
-        {/* Strikes Row & Steal Phase Banner */}
+        {/* Strikes & Steal Banner */}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-4">
           <div className="flex items-center gap-3">
             <span className="text-xs font-bold tracking-wider text-slate-400 uppercase">
@@ -253,11 +364,11 @@ export function CienArgentinosGame({
             </span>
             <div className="flex items-center gap-2">
               {[1, 2, 3].map((slot) => {
-                const active = strikes >= slot
+                const active = session.strikes >= slot
                 return (
                   <div
                     key={slot}
-                    className={`flex h-11 w-11 items-center justify-center rounded-xl border-2 transition ${
+                    className={`flex h-12 w-12 items-center justify-center rounded-xl border-2 transition ${
                       active
                         ? 'border-rose-400 bg-rose-600 text-white shadow-lg shadow-rose-600/35'
                         : 'border-white/15 bg-white/5 text-slate-600'
@@ -270,16 +381,16 @@ export function CienArgentinosGame({
             </div>
             <button
               type="button"
-              onClick={triggerStrike}
-              disabled={strikes >= 3}
-              className="ml-2 cursor-pointer rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-md shadow-rose-600/30 transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-40"
+              onClick={() => socket.emit('cien:strike')}
+              disabled={session.strikes >= 3}
+              className="ml-1 cursor-pointer rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-rose-500 disabled:opacity-40"
             >
-              + Strike (X)
+              + Error (X)
             </button>
-            {strikes > 0 && (
+            {session.strikes > 0 && (
               <button
                 type="button"
-                onClick={() => setStrikes(0)}
+                onClick={() => socket.emit('cien:clear-strikes')}
                 className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10"
               >
                 Limpiar X
@@ -287,52 +398,44 @@ export function CienArgentinosGame({
             )}
           </div>
 
-          {isStealPhase && (
+          {session.stealActive && (
             <div className="flex items-center gap-2.5 rounded-2xl border border-rose-400/50 bg-rose-500/20 px-4 py-2 text-rose-100">
               <AlertTriangle className="h-5 w-5 shrink-0 text-rose-300" />
               <div className="text-sm font-extrabold">
-                ¡3 STRIKES! FASE DE ROBO DE PUNTOS{' '}
-                {activeTeam ? `para el equipo rival de ${activeTeam.name}` : 'para el resto'}
+                ¡3 STRIKES! FASE DE ROBO DE PUNTOS
               </div>
             </div>
           )}
         </div>
       </div>
 
-      {/* Classic Flip Cards Board */}
+      {/* Flip Cards Board */}
       <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
         {round.answers.map((answer, idx) => {
-          const isGuessed = revealedIndices.includes(idx)
-          const isPostRevealed = postRevealIndices.includes(idx)
+          const isGuessed = session.revealedIndices.includes(idx)
+          const isPostRevealed = session.postRevealIndices.includes(idx)
           const isFlipped = isGuessed || isPostRevealed
 
           return (
             <button
               key={idx}
               type="button"
-              onClick={() => revealAnswer(idx)}
+              onClick={() => socket.emit('cien:reveal', { index: idx })}
               className="flip-perspective h-20 w-full cursor-pointer text-left focus:outline-none sm:h-24"
-              aria-label={
-                isFlipped
-                  ? `Respuesta ${idx + 1}: ${answer.text}, ${answer.points} puntos`
-                  : `Destapar respuesta número ${idx + 1}`
-              }
             >
               <div className={`flip-inner ${isFlipped ? 'is-flipped' : ''}`}>
-                {/* Front: Hidden numbered tile */}
-                <div className="flip-face flex items-center justify-between rounded-2xl border-2 border-amber-400/35 bg-gradient-to-b from-[#162447] to-[#0D1630] px-5 shadow-lg transition hover:border-amber-300/75 hover:brightness-110">
+                <div className="flip-face flex items-center justify-between rounded-2xl border-2 border-amber-400/35 bg-gradient-to-b from-[#162447] to-[#0D1630] px-5 shadow-lg transition hover:border-amber-300/75">
                   <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-amber-300/40 bg-amber-400/15 font-display text-2xl font-black text-amber-300">
                     {idx + 1}
                   </span>
                   <span className="font-display text-sm font-bold tracking-widest text-slate-400 uppercase">
-                    Tocar para destapar
+                    Oculta
                   </span>
                   <span className="flex h-11 w-14 items-center justify-center rounded-xl border border-white/10 bg-black/30 font-display text-lg font-bold text-slate-500">
                     ??
                   </span>
                 </div>
 
-                {/* Back: Revealed answer + points */}
                 <div
                   className={`flip-face flip-face-back flex items-center justify-between rounded-2xl border-2 px-5 shadow-xl ${
                     isPostRevealed
@@ -377,36 +480,21 @@ export function CienArgentinosGame({
         })}
       </div>
 
-      {/* Host / Conductor Control Panel */}
+      {/* TV Backup Host Panel */}
       <div className="mt-6 grid gap-4 lg:grid-cols-12">
-        {/* Quick Search & Manual Panel Controls */}
         <div className="party-card rounded-3xl p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-bold text-white">
-              Modo Conductor
+            <h2 className="font-display text-base font-bold text-white">
+              Controles de respaldo en TV (sin spoilers)
             </h2>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={handleRevealAllRemaining}
-                className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 transition hover:bg-white/10"
-              >
-                <Eye className="h-3.5 w-3.5" />
-                <span>Mostrar todas al finalizar</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowHostCheatsheet((v) => !v)}
-                className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 text-xs font-bold text-amber-200 transition hover:bg-amber-400/20"
-              >
-                {showHostCheatsheet ? (
-                  <EyeOff className="h-3.5 w-3.5" />
-                ) : (
-                  <Eye className="h-3.5 w-3.5" />
-                )}
-                <span>{showHostCheatsheet ? 'Ocultar guía' : 'Guía del conductor'}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => socket.emit('cien:reveal-all')}
+              className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>Mostrar todas al finalizar</span>
+            </button>
           </div>
 
           <form onSubmit={handleHostSearch} className="mt-3 flex gap-2">
@@ -416,52 +504,26 @@ export function CienArgentinosGame({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Escribí una respuesta o palabra clave (ej: vitel, sidra, mate)..."
+                placeholder="Buscar palabra clave para destapar en el tablero..."
                 className="w-full rounded-xl border border-white/15 bg-[#080E1E] py-2.5 pr-3 pl-10 text-sm font-medium text-white placeholder:text-slate-500 focus:border-amber-400/60 focus:outline-none"
               />
             </div>
             <button
               type="submit"
-              className="cursor-pointer rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-extrabold text-slate-950 transition hover:bg-amber-300"
+              className="cursor-pointer rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-extrabold text-slate-950 hover:bg-amber-300"
             >
               Buscar
             </button>
           </form>
-
           {searchFeedback && (
-            <div className="mt-2.5 text-xs font-semibold text-amber-200">{searchFeedback}</div>
+            <div className="mt-2 text-xs font-semibold text-amber-200">{searchFeedback}</div>
           )}
-
-          {/* Manual slot buttons */}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-400">Destapar manual:</span>
-            {round.answers.map((ans, i) => {
-              const opened = revealedIndices.includes(i) || postRevealIndices.includes(i)
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => revealAnswer(i)}
-                  disabled={opened}
-                  className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
-                    opened
-                      ? 'border-emerald-400/30 bg-emerald-400/15 text-emerald-300'
-                      : 'border-white/15 bg-white/5 text-white hover:border-amber-400/50 hover:bg-amber-400/15'
-                  }`}
-                >
-                  #{i + 1}
-                  {showHostCheatsheet ? ` · ${ans.text}` : ''}
-                </button>
-              )
-            })}
-          </div>
         </div>
 
-        {/* Assign Pot to Winning Team / Player */}
         <div className="party-card rounded-3xl p-5 lg:col-span-5">
           <div className="flex items-center gap-2">
             <Award className="h-5 w-5 text-amber-300" />
-            <h2 className="font-display text-lg font-bold text-white">
+            <h2 className="font-display text-base font-bold text-white">
               Asignar pozo ({pot} pts)
             </h2>
           </div>
@@ -474,7 +536,7 @@ export function CienArgentinosGame({
                   key={rec.id}
                   type="button"
                   onClick={() => setSelectedWinnerId(rec.id)}
-                  className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm font-bold transition ${
+                  className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition sm:text-sm ${
                     selected
                       ? 'border-amber-300 bg-amber-400/20 text-white'
                       : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
@@ -491,33 +553,37 @@ export function CienArgentinosGame({
             })}
           </div>
 
-          <div className="mt-4 flex flex-wrap gap-2.5">
-            {!awarded ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {session.phase !== 'awarded' ? (
               <>
                 <button
                   type="button"
-                  onClick={() => handleAssignPot(true)}
+                  onClick={() =>
+                    socket.emit('cien:award', { targetId: selectedWinnerId, returnToHub: true })
+                  }
                   disabled={pot <= 0 || !selectedWinnerId}
-                  className="flex-1 cursor-pointer rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 px-4 py-3 font-display text-base font-black text-slate-950 shadow-lg shadow-amber-500/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex-1 cursor-pointer rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 px-4 py-3 font-display text-sm font-black text-slate-950 disabled:opacity-40"
                 >
                   Asignar y volver a Ruleta
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleAssignPot(false)}
+                  onClick={() =>
+                    socket.emit('cien:award', { targetId: selectedWinnerId, returnToHub: false })
+                  }
                   disabled={pot <= 0 || !selectedWinnerId}
-                  className="cursor-pointer rounded-xl border border-amber-400/40 bg-amber-400/15 px-4 py-3 text-sm font-bold text-amber-200 transition hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="cursor-pointer rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-3 text-xs font-bold text-amber-200 disabled:opacity-40"
                 >
-                  Asignar y seguir acá
+                  Asignar y seguir
                 </button>
               </>
             ) : (
               <button
                 type="button"
-                onClick={handleNextRound}
-                className="w-full cursor-pointer rounded-xl bg-emerald-400 px-4 py-3 font-display text-base font-black text-slate-950 transition hover:brightness-110"
+                onClick={() => socket.emit('cien:next-round')}
+                className="w-full cursor-pointer rounded-xl bg-emerald-400 px-4 py-3 font-display text-base font-black text-slate-950"
               >
-                ¡Puntos asignados! Siguiente pregunta →
+                ¡Pozo asignado! Nueva pregunta →
               </button>
             )}
           </div>

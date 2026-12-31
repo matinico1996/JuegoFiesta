@@ -8,7 +8,7 @@ import {
   Trophy,
 } from 'lucide-react'
 import { useEffect } from 'react'
-import type { TournamentState } from '../types/game'
+import type { Player, TournamentState } from '../types/game'
 import { launchConfetti } from '../utils/confetti'
 import { soundEngine } from '../utils/sound'
 
@@ -22,9 +22,10 @@ interface PodiumScreenProps {
 interface RankedEntry {
   id: string
   name: string
+  icon?: string
   score: number
   color: string
-  members?: string[]
+  members?: Player[]
 }
 
 export function PodiumScreen({
@@ -50,14 +51,15 @@ export function PodiumScreen({
             score: t.score,
             color: t.color,
             members: t.playerIds
-              .map((pid) => state.players.find((p) => p.id === pid)?.name)
-              .filter((n): n is string => Boolean(n)),
+              .map((pid) => state.players.find((p) => p.id === pid))
+              .filter((p): p is Player => Boolean(p)),
           }))
       : [...state.players]
           .sort((a, b) => b.score - a.score)
           .map((p, idx) => ({
             id: p.id,
             name: p.name,
+            icon: p.icon,
             score: p.score,
             color: idx === 0 ? '#F5C451' : idx === 1 ? '#CBD5E1' : '#FB923C',
           }))
@@ -81,7 +83,9 @@ export function PodiumScreen({
         </div>
 
         <h1 className="mt-4 font-display text-4xl font-black text-white sm:text-6xl">
-          {champion ? `¡Campeón: ${champion.name}!` : '¡Fin del Torneo!'}
+          {champion
+            ? `¡Campeón: ${champion.icon ? `${champion.icon} ` : ''}${champion.name}!`
+            : '¡Fin del Torneo!'}
         </h1>
         <p className="mt-2 text-lg text-slate-300">
           ¡Feliz Año Nuevo para los {state.players.length} participantes!
@@ -100,7 +104,7 @@ export function PodiumScreen({
         </button>
       </div>
 
-      {/* Visual Podium (2nd - 1st - 3rd, centered when 2 teams) */}
+      {/* Visual Podium */}
       <div
         className={`mx-auto mt-10 grid items-end gap-4 ${
           podiumVisualOrder.length <= 2 ? 'max-w-3xl sm:grid-cols-2' : 'sm:grid-cols-3'
@@ -110,10 +114,10 @@ export function PodiumScreen({
           const isFirst = place === 1
           const isSecond = place === 2
           const heightClass = isFirst
-            ? 'sm:min-h-[290px]'
+            ? 'sm:min-h-[300px]'
             : isSecond
-              ? 'sm:min-h-[235px]'
-              : 'sm:min-h-[205px]'
+              ? 'sm:min-h-[245px]'
+              : 'sm:min-h-[215px]'
 
           const medalColor = isFirst
             ? 'text-amber-300 bg-amber-400/20 border-amber-300/60'
@@ -134,11 +138,7 @@ export function PodiumScreen({
                     isFirst ? 'animate-gentle-float' : ''
                   }`}
                 >
-                  {isFirst ? (
-                    <Crown className="h-9 w-9" />
-                  ) : (
-                    <Medal className="h-8 w-8" />
-                  )}
+                  {isFirst ? <Crown className="h-9 w-9" /> : <Medal className="h-8 w-8" />}
                 </div>
 
                 <div className="mt-3 text-xs font-extrabold tracking-widest text-slate-400 uppercase">
@@ -146,19 +146,30 @@ export function PodiumScreen({
                 </div>
 
                 <div className="mt-1 flex items-center justify-center gap-2">
-                  <span
-                    className="h-3.5 w-3.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: entry.color }}
-                  />
+                  {entry.icon ? (
+                    <span className="text-3xl">{entry.icon}</span>
+                  ) : (
+                    <span
+                      className="h-3.5 w-3.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: entry.color }}
+                    />
+                  )}
                   <h2 className="font-display text-2xl font-black text-white sm:text-3xl">
                     {entry.name}
                   </h2>
                 </div>
 
                 {entry.members && entry.members.length > 0 && (
-                  <p className="mt-2 text-sm text-slate-300">
-                    {entry.members.join(' · ')}
-                  </p>
+                  <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                    {entry.members.map((m) => (
+                      <span
+                        key={m.id}
+                        className="rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 text-xs font-semibold text-slate-200"
+                      >
+                        {m.icon} {m.name}
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
 
@@ -196,17 +207,21 @@ export function PodiumScreen({
                 </span>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span
-                      className="h-3 w-3 rounded-full"
-                      style={{ backgroundColor: entry.color }}
-                    />
+                    {entry.icon ? (
+                      <span className="text-xl">{entry.icon}</span>
+                    ) : (
+                      <span
+                        className="h-3 w-3 rounded-full"
+                        style={{ backgroundColor: entry.color }}
+                      />
+                    )}
                     <span className="font-display text-lg font-bold text-white">
                       {entry.name}
                     </span>
                   </div>
                   {entry.members && entry.members.length > 0 && (
-                    <div className="text-xs text-slate-400">
-                      {entry.members.join(', ')}
+                    <div className="mt-0.5 text-xs text-slate-400">
+                      {entry.members.map((m) => `${m.icon} ${m.name}`).join(' · ')}
                     </div>
                   )}
                 </div>
@@ -219,7 +234,7 @@ export function PodiumScreen({
         </div>
       </div>
 
-      {/* Post-tournament Actions */}
+      {/* Post-tournament Actions (Rematch preserves linked phones & icons) */}
       <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
         <button
           type="button"
@@ -227,7 +242,7 @@ export function PodiumScreen({
           className="flex cursor-pointer items-center gap-2.5 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-7 py-4 font-display text-xl font-black text-slate-950 shadow-xl shadow-amber-500/25 transition hover:scale-[1.02] hover:brightness-105"
         >
           <RotateCcw className="h-6 w-6" />
-          <span>Volver a jugar (mismos {state.players.length} jugadores)</span>
+          <span>Volver a jugar / Revancha (sin re-escanear QR)</span>
         </button>
 
         <button
@@ -244,7 +259,7 @@ export function PodiumScreen({
           onClick={onRequestFullReset}
           className="cursor-pointer rounded-2xl border border-rose-400/35 bg-rose-500/10 px-6 py-4 text-sm font-bold text-rose-200 transition hover:bg-rose-500/20"
         >
-          Reiniciar desde cero
+          Reiniciar todo desde cero
         </button>
       </div>
     </div>
