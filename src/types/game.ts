@@ -240,6 +240,7 @@ export interface TournamentState {
   screen: ActiveScreen
   activeGame: GameId | null
   mode: TournamentMode
+  teamSetupMode?: 'auto' | 'libre'
   teamCount: 2 | 3
   players: Player[]
   teams: Team[]

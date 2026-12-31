@@ -101,6 +101,7 @@ function createInitialState() {
     screen: 'setup',
     activeGame: null,
     mode: 'teams',
+    teamSetupMode: 'auto',
     teamCount: 2,
     players,
     teams: buildBalancedTeams(players, 2),
@@ -959,6 +960,9 @@ io.on('connection', (socket) => {
     if (patch.mode === 'teams' || patch.mode === 'individual') {
       state.mode = patch.mode
     }
+    if (patch.teamSetupMode === 'auto' || patch.teamSetupMode === 'libre') {
+      state.teamSetupMode = patch.teamSetupMode
+    }
     if (patch.teamCount === 2 || patch.teamCount === 3) {
       state.teamCount = patch.teamCount
       state.teams = buildBalancedTeams(state.players, state.teamCount, state.teams, false)
@@ -1729,10 +1733,17 @@ io.on('connection', (socket) => {
     const imp = state.session?.impostor
     if (!imp) return
 
-    const count = imp.impostorCount === 1 ? 1 : 2
-    // Prefer connected/claimed players when enough are linked; otherwise use all 11 players
-    const connectedPool = state.players.filter((p) => p.claimed || p.online)
-    const basePool = connectedPool.length >= count + 2 ? connectedPool : state.players
+    const assignedSet = new Set(state.teams.flatMap((t) => t.playerIds))
+    const teamPlayers =
+      state.mode === 'teams'
+        ? state.players.filter((p) => assignedSet.has(p.id))
+        : state.players
+    const activeRoster = teamPlayers.length >= 3 ? teamPlayers : state.players
+
+    const count = imp.impostorCount === 1 || activeRoster.length <= 4 ? 1 : 2
+    // Prefer connected/claimed players when enough are linked; otherwise use active roster
+    const connectedPool = activeRoster.filter((p) => p.claimed || p.online)
+    const basePool = connectedPool.length >= count + 2 ? connectedPool : activeRoster
 
     // Avoid repeating last round's impostors whenever enough other candidates exist
     const lastSet = new Set(state.lastImpostorIds || [])
@@ -1754,7 +1765,7 @@ io.on('connection', (socket) => {
       state.usedIds.impostor.push(secretWord.id)
     }
 
-    const aliveIds = state.players.map((p) => p.id)
+    const aliveIds = activeRoster.map((p) => p.id)
     imp.secretWord = secretWord
     imp.impostorIds = impostorIds
     imp.alivePlayerIds = aliveIds

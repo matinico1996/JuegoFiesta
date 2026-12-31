@@ -3,9 +3,11 @@ import {
   Check,
   Dices,
   Pencil,
+  RotateCcw,
   Shuffle,
   Smartphone,
   Sparkles,
+  Swords,
   User,
   Users,
   Volume2,
@@ -20,7 +22,6 @@ import {
   type NetworkInfo,
   type Player,
   type Team,
-  type TournamentMode,
   type TournamentState,
 } from '../types/game'
 import { resolveMandoUrl } from '../utils/storage'
@@ -62,13 +63,60 @@ export function SetupScreen({
   const teams = state.teams
   const { url: mandoUrl } = resolveMandoUrl(networkInfo, state.customIp)
   const connectedCount = players.filter((p) => p.claimed).length
+  const isLibreTeams = state.mode === 'teams' && state.teamSetupMode === 'libre'
 
-  const handleModeChange = (mode: TournamentMode) => {
-    onUpdateSetup({ mode })
+  const buildEmptyTwoTeams = (): Team[] => [
+    {
+      id: 'team-1',
+      name: teams[0]?.name || 'Equipo Dorado',
+      color: teams[0]?.color || '#F5B82E',
+      playerIds: [],
+      score: 0,
+      currentPlayerIndex: 0,
+    },
+    {
+      id: 'team-2',
+      name: teams[1]?.name || 'Equipo Turquesa',
+      color: teams[1]?.color || '#22D3EE',
+      playerIds: [],
+      score: 0,
+      currentPlayerIndex: 0,
+    },
+  ]
+
+  const handleSelectAutoTeams = () => {
+    onUpdateSetup({
+      mode: 'teams',
+      teamSetupMode: 'auto',
+      teamCount: state.teamCount,
+    })
+  }
+
+  const handleSelectLibreTeams = () => {
+    if (isLibreTeams) return
+    onUpdateSetup({
+      mode: 'teams',
+      teamSetupMode: 'libre',
+      teamCount: 2,
+      teams: buildEmptyTwoTeams(),
+    })
+  }
+
+  const handleSelectIndividual = () => {
+    onUpdateSetup({ mode: 'individual' })
   }
 
   const handleTeamCountChange = (teamCount: 2 | 3) => {
-    onUpdateSetup({ teamCount })
+    onUpdateSetup({ teamSetupMode: 'auto', teamCount })
+  }
+
+  const handleClearLibreTeams = () => {
+    onUpdateSetup({
+      mode: 'teams',
+      teamSetupMode: 'libre',
+      teamCount: 2,
+      teams: buildEmptyTwoTeams(),
+    })
   }
 
   const handleMovePlayerToTeam = (playerId: string, targetTeamId: string) => {
@@ -79,6 +127,14 @@ export function SetupScreen({
       }
       return { ...t, playerIds: filtered }
     })
+    onUpdateSetup({ teams: nextTeams })
+  }
+
+  const handleRemovePlayerFromTeams = (playerId: string) => {
+    const nextTeams: Team[] = teams.map((t) => ({
+      ...t,
+      playerIds: t.playerIds.filter((id) => id !== playerId),
+    }))
     onUpdateSetup({ teams: nextTeams })
   }
 
@@ -105,8 +161,12 @@ export function SetupScreen({
     setEditingPlayerId(null)
   }
 
+  const assignedIds = new Set(teams.flatMap((t) => t.playerIds))
+  const unassignedPlayers = players.filter((p) => !assignedIds.has(p.id))
+
   const canStart =
-    state.mode === 'individual' || teams.every((t) => t.playerIds.length > 0)
+    state.mode === 'individual' ||
+    (teams.length >= 2 && teams.every((t) => t.playerIds.length > 0))
 
   const distributionLabel =
     state.teamCount === 2 ? '6 vs 5' : '4 · 4 · 3'
@@ -376,56 +436,260 @@ export function SetupScreen({
             </p>
 
             {/* Mode Cards */}
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <button
                 type="button"
-                onClick={() => handleModeChange('teams')}
-                className={`cursor-pointer rounded-2xl border p-4 text-left transition ${
-                  state.mode === 'teams'
+                onClick={handleSelectAutoTeams}
+                className={`cursor-pointer rounded-2xl border p-3.5 text-left transition ${
+                  state.mode === 'teams' && !isLibreTeams
                     ? 'border-amber-400/70 bg-amber-400/15 shadow-lg shadow-amber-400/10'
                     : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <Users className="h-6 w-6 text-amber-300" />
-                  <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
-                    Recomendado
+                <div className="flex items-center justify-between gap-1">
+                  <Users className="h-5 w-5 text-amber-300" />
+                  <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                    Auto
                   </span>
                 </div>
-                <div className="mt-2 font-display text-xl font-bold text-white">
+                <div className="mt-2 font-display text-lg font-bold text-white">
                   Por equipos
                 </div>
                 <p className="mt-1 text-xs text-slate-300">
-                  2 equipos (6 vs 5) o 3 equipos (4 · 4 · 3) con rotación pareja.
+                  Reparte los 11 en 2 (6 vs 5) o 3 equipos.
                 </p>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleModeChange('individual')}
-                className={`cursor-pointer rounded-2xl border p-4 text-left transition ${
+                onClick={handleSelectLibreTeams}
+                className={`cursor-pointer rounded-2xl border p-3.5 text-left transition ${
+                  isLibreTeams
+                    ? 'border-emerald-400/75 bg-emerald-500/15 shadow-lg shadow-emerald-500/10'
+                    : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <Swords className="h-5 w-5 text-emerald-300" />
+                  <span className="rounded-full bg-emerald-400/20 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
+                    Libre
+                  </span>
+                </div>
+                <div className="mt-2 font-display text-lg font-bold text-white">
+                  Equipo vs Equipo
+                </div>
+                <p className="mt-1 text-xs text-slate-300">
+                  Elegí libremente qué jugadores van a cada equipo.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSelectIndividual}
+                className={`cursor-pointer rounded-2xl border p-3.5 text-left transition ${
                   state.mode === 'individual'
                     ? 'border-cyan-400/70 bg-cyan-400/15 shadow-lg shadow-cyan-400/10'
                     : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <User className="h-6 w-6 text-cyan-300" />
-                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-slate-300">
-                    Individual
+                <div className="flex items-center justify-between gap-1">
+                  <User className="h-5 w-5 text-cyan-300" />
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-300">
+                    1 vs Todos
                   </span>
                 </div>
-                <div className="mt-2 font-display text-xl font-bold text-white">
-                  Todos contra todos
+                <div className="mt-2 font-display text-lg font-bold text-white">
+                  Individual
                 </div>
                 <p className="mt-1 text-xs text-slate-300">
-                  Marcador individual para los 11 participantes.
+                  Marcador propio para cada jugador.
                 </p>
               </button>
             </div>
 
             {/* Teams Builder */}
-            {state.mode === 'teams' ? (
+            {state.mode === 'teams' && isLibreTeams ? (
+              <div className="mt-5 space-y-4">
+                {/* Libre Toolbar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-3">
+                  <div className="text-xs font-extrabold text-emerald-100 sm:text-sm">
+                    <span>{teams[0]?.name || 'Equipo 1'}</span>{' '}
+                    <span className="rounded-md bg-white/15 px-1.5 py-0.5 font-mono">
+                      {teams[0]?.playerIds.length ?? 0}
+                    </span>{' '}
+                    <span className="text-emerald-300">vs</span>{' '}
+                    <span>{teams[1]?.name || 'Equipo 2'}</span>{' '}
+                    <span className="rounded-md bg-white/15 px-1.5 py-0.5 font-mono">
+                      {teams[1]?.playerIds.length ?? 0}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onShuffleTeams}
+                      className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/15 px-3 py-1.5 text-xs font-bold text-amber-200 transition hover:bg-amber-400/25"
+                    >
+                      <Shuffle className="h-3.5 w-3.5" />
+                      <span>Repartir todos</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearLibreTeams}
+                      className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 transition hover:bg-white/10"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Vaciar</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Unassigned Players Pool */}
+                <div className="rounded-2xl border border-white/10 bg-[#0A1124]/75 p-3.5">
+                  <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-slate-300">
+                    <span>
+                      Jugadores disponibles ({unassignedPlayers.length}) — tocá el equipo para sumarlos
+                    </span>
+                  </div>
+
+                  {unassignedPlayers.length > 0 ? (
+                    <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {unassignedPlayers.map((player) => (
+                        <div
+                          key={player.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-1.5"
+                        >
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="text-lg">{player.icon}</span>
+                            <span className="truncate text-sm font-bold text-white">
+                              {player.name}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {teams.slice(0, 2).map((t, idx) => (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => handleMovePlayerToTeam(player.id, t.id)}
+                                className="cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-black transition hover:brightness-115 active:scale-95"
+                                style={{
+                                  borderColor: `${t.color}80`,
+                                  backgroundColor: `${t.color}25`,
+                                  color: '#ffffff',
+                                }}
+                                title={`Sumar a ${t.name}`}
+                              >
+                                + Eq.{idx + 1}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-xs font-semibold text-emerald-300">
+                      ✓ Todos los jugadores ya tienen equipo. Podés cambiar (⇄) o sacar (✕) a cualquiera abajo.
+                    </p>
+                  )}
+                </div>
+
+                {/* 2 Custom Team Boxes */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {teams.slice(0, 2).map((team, teamIdx) => {
+                    const members = team.playerIds
+                      .map((id) => players.find((p) => p.id === id))
+                      .filter((p): p is Player => Boolean(p))
+                    const rivalTeam = teams[teamIdx === 0 ? 1 : 0]
+
+                    return (
+                      <div
+                        key={team.id}
+                        className="rounded-2xl border bg-[#0A1124]/85 p-3.5"
+                        style={{ borderColor: `${team.color}55` }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-3.5 w-3.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: team.color }}
+                          />
+                          <input
+                            type="text"
+                            value={team.name}
+                            onChange={(e) =>
+                              handleUpdateTeam(team.id, { name: e.target.value })
+                            }
+                            aria-label={`Nombre del ${team.name}`}
+                            maxLength={22}
+                            className="min-w-0 flex-1 bg-transparent font-display text-base font-bold text-white focus:outline-none"
+                          />
+                          <span className="shrink-0 rounded-md bg-white/10 px-2 py-0.5 text-xs font-bold text-slate-300">
+                            {members.length}
+                          </span>
+                        </div>
+
+                        <div className="mt-2.5 flex items-center gap-1.5">
+                          {TEAM_COLOR_SWATCHES.map((swatch) => (
+                            <button
+                              key={swatch.hex}
+                              type="button"
+                              onClick={() => handleUpdateTeam(team.id, { color: swatch.hex })}
+                              title={`Color ${swatch.name}`}
+                              aria-label={`Elegir color ${swatch.name} para ${team.name}`}
+                              className={`h-4 w-4 cursor-pointer rounded-full transition ${
+                                team.color === swatch.hex
+                                  ? 'scale-115 ring-2 ring-white ring-offset-2 ring-offset-[#0A1124]'
+                                  : 'opacity-60 hover:opacity-100'
+                              }`}
+                              style={{ backgroundColor: swatch.hex }}
+                            />
+                          ))}
+                        </div>
+
+                        <div className="mt-3 flex min-h-14 flex-wrap content-start gap-1.5">
+                          {members.length === 0 ? (
+                            <div className="flex w-full items-center justify-center rounded-xl border border-dashed border-white/15 px-3 py-3 text-center text-xs text-slate-400">
+                              Tocá + Eq.{teamIdx + 1} arriba para agregar jugadores
+                            </div>
+                          ) : (
+                            members.map((member) => (
+                              <div
+                                key={member.id}
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-xs font-semibold text-slate-100"
+                              >
+                                <span>{member.icon}</span>
+                                <span>{member.name}</span>
+                                {rivalTeam && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleMovePlayerToTeam(member.id, rivalTeam.id)
+                                    }
+                                    title={`Pasar a ${rivalTeam.name}`}
+                                    aria-label={`Pasar a ${member.name} a ${rivalTeam.name}`}
+                                    className="ml-0.5 cursor-pointer rounded px-1 text-cyan-300 hover:bg-cyan-400/20"
+                                  >
+                                    ⇄
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePlayerFromTeams(member.id)}
+                                  title="Quitar del equipo"
+                                  aria-label={`Quitar a ${member.name} del equipo`}
+                                  className="cursor-pointer rounded px-1 text-rose-300 hover:bg-rose-500/20"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : state.mode === 'teams' ? (
               <div className="mt-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-white/10 bg-[#0A1124]/70 p-3">
                   <div className="flex items-center gap-2">
@@ -591,7 +855,9 @@ export function SetupScreen({
           {/* Start CTA (allowed even if some phones haven't connected yet) */}
           <div className="mt-6 flex flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-slate-400">
-              Podés empezar aunque falte conectar algún celular (se suman después con “Mostrar QR”).
+              {!canStart
+                ? 'Agregá al menos 1 jugador en cada equipo para poder comenzar.'
+                : 'Podés empezar aunque falte conectar algún celular (se suman después con “Mostrar QR”).'}
             </p>
             <button
               type="button"
