@@ -10,7 +10,6 @@ export type GameId =
   | 'ahorcado'
   | 'pictionary'
   | 'mimica'
-  | 'impostor'
   | 'preguntados'
 
 export type TournamentMode = 'teams' | 'individual'
@@ -329,17 +328,6 @@ export const GAMES_META: Record<GameId, GameMeta> = {
     badgeBg: 'bg-pink-400/15 text-pink-300 border-pink-400/35',
     rulesSummary:
       'Tu tarjeta secreta solo aparece en tu celular. Jugá 1 tarjeta por turno o Modo Ráfaga con reloj en vivo.',
-  },
-  impostor: {
-    id: 'impostor',
-    title: 'El Impostor',
-    shortTitle: 'El Impostor',
-    subtitle: 'Palabras similares, pistas sueltas y votación secreta',
-    accent: '#EF4444',
-    bgTint: 'rgba(239, 68, 68, 0.16)',
-    badgeBg: 'bg-red-500/20 text-red-300 border-red-500/45',
-    rulesSummary:
-      'Inocentes reciben una palabra y el Impostor una diferente pero similar. Den pistas de 1 palabra y descubran quién miente.',
   },
   preguntados: {
     id: 'preguntados',

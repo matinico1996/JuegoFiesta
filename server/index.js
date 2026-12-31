@@ -43,7 +43,6 @@ const DEFAULT_TEAM_COLORS = ['#F5B82E', '#22D3EE', '#FF5C8A']
 const ROULETTE_SEGMENTS = [
   'cien-argentinos',
   'ahorcado',
-  'impostor',
   'pictionary',
   'mimica',
   'preguntados',
@@ -1172,9 +1171,7 @@ io.on('connection', (socket) => {
 
   socket.on('game:launch', ({ gameId } = {}) => {
     if (
-      !['cien-argentinos', 'ahorcado', 'pictionary', 'mimica', 'impostor', 'preguntados'].includes(
-        gameId
-      )
+      !['cien-argentinos', 'ahorcado', 'pictionary', 'mimica', 'preguntados'].includes(gameId)
     )
       return
     state.screen = 'game'

@@ -10,7 +10,6 @@ import {
 } from '../../utils/storage'
 import { MandoAhorcadoController } from './MandoAhorcadoController'
 import { MandoCienController } from './MandoCienController'
-import { MandoImpostorController } from './MandoImpostorController'
 import { MandoMimicaController } from './MandoMimicaController'
 import { MandoPictionaryController } from './MandoPictionaryController'
 import { MandoPreguntadosController } from './MandoPreguntadosController'
@@ -352,9 +351,6 @@ export function MandoApp({ state, connected }: MandoAppProps) {
         )}
         {state.screen === 'game' && state.activeGame === 'mimica' && (
           <MandoMimicaController state={state} player={myPlayer} />
-        )}
-        {state.screen === 'game' && state.activeGame === 'impostor' && (
-          <MandoImpostorController state={state} player={myPlayer} />
         )}
         {state.screen === 'game' && state.activeGame === 'preguntados' && (
           <MandoPreguntadosController state={state} player={myPlayer} />

@@ -10,7 +10,6 @@ import {
   Smartphone,
   Sparkles,
   UserCheck,
-  VenetianMask,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { GAMES_META, type GameId, type TournamentState } from '../types/game'
@@ -34,18 +33,17 @@ interface WheelSegment {
   darkText?: boolean
 }
 
-// 6 equal 60° slices matching server/index.js ROULETTE_SEGMENTS
+// 5 equal 72° slices matching server/index.js ROULETTE_SEGMENTS
 const SEGMENTS: WheelSegment[] = [
   { gameId: 'cien-argentinos', label: '100 Arg.', emoji: '📋', color: '#F5B82E', darkText: true },
   { gameId: 'ahorcado', label: 'Ahorcado', emoji: '🪢', color: '#10E89A', darkText: true },
-  { gameId: 'impostor', label: 'El Impostor', emoji: '🕵️', color: '#DC2626', darkText: false },
   { gameId: 'pictionary', label: 'Pictionary', emoji: '🎨', color: '#22D3EE', darkText: true },
   { gameId: 'mimica', label: 'Mímica', emoji: '🎭', color: '#F472B6', darkText: true },
   { gameId: 'preguntados', label: 'Preguntados', emoji: '🧠', color: '#2563EB', darkText: false },
 ]
 
-const SLICE_DEG = 360 / SEGMENTS.length // 60 deg
-const BULB_COUNT = 24
+const SLICE_DEG = 360 / SEGMENTS.length // 72 deg
+const BULB_COUNT = 20
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   const rad = ((angleDeg - 90) * Math.PI) / 180
@@ -72,8 +70,6 @@ function GameIcon({ gameId, className }: { gameId: GameId; className?: string })
       return <Palette className={className} />
     case 'mimica':
       return <Drama className={className} />
-    case 'impostor':
-      return <VenetianMask className={className} />
     case 'preguntados':
       return <Brain className={className} />
   }
@@ -574,7 +570,7 @@ export function RouletteHub({
                       <ChevronRight className="h-3.5 w-3.5 text-amber-400" />
                       <span className="font-semibold text-white">{item.winnerName}</span>
                       <span className="text-slate-400">
-                        en {GAMES_META[item.gameId].shortTitle}
+                        en {GAMES_META[item.gameId]?.shortTitle ?? item.gameId}
                       </span>
                     </span>
                     <span className="ml-2 shrink-0 font-display font-bold text-amber-300">

@@ -8,7 +8,6 @@ import { SetupScreen } from './components/SetupScreen'
 import { TopBar } from './components/TopBar'
 import { AhorcadoGame } from './components/games/AhorcadoGame'
 import { CienArgentinosGame } from './components/games/CienArgentinosGame'
-import { ImpostorGame } from './components/games/ImpostorGame'
 import { MimicaGame } from './components/games/MimicaGame'
 import { PictionaryGame } from './components/games/PictionaryGame'
 import { PreguntadosGame } from './components/games/PreguntadosGame'
@@ -338,10 +337,6 @@ export default function App() {
 
         {state.screen === 'game' && state.activeGame === 'mimica' && (
           <MimicaGame state={state} />
-        )}
-
-        {state.screen === 'game' && state.activeGame === 'impostor' && (
-          <ImpostorGame state={state} />
         )}
 
         {state.screen === 'game' && state.activeGame === 'preguntados' && (
