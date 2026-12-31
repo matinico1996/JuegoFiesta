@@ -1,0 +1,529 @@
+import {
+  ChevronRight,
+  Drama,
+  HelpCircle,
+  Palette,
+  Play,
+  RefreshCw,
+  Skull,
+  Sparkles,
+  UserCheck,
+} from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { GAMES_META, type GameId, type TournamentState } from '../types/game'
+import { soundEngine } from '../utils/sound'
+import { getActiveTeamPlayer } from '../utils/storage'
+
+interface RouletteHubProps {
+  state: TournamentState
+  onLaunchGame: (gameId: GameId) => void
+  onRotateTeamPlayer: (teamId: string) => void
+  onCycleTurn: () => void
+}
+
+interface WheelSegment {
+  gameId: GameId
+  label: string
+  color: string
+  darkText?: boolean
+}
+
+// 8 alternating segments (2 per game) for symmetric balance and exciting deceleration
+const SEGMENTS: WheelSegment[] = [
+  { gameId: 'cien-argentinos', label: '100 Argentinos', color: '#F5B82E', darkText: true },
+  { gameId: 'ahorcado', label: 'Ahorcado', color: '#10E89A', darkText: true },
+  { gameId: 'pictionary', label: 'Pictionary', color: '#22D3EE', darkText: true },
+  { gameId: 'mimica', label: 'Mímica', color: '#FF5C8A', darkText: false },
+  { gameId: 'cien-argentinos', label: '100 Argentinos', color: '#E09F18', darkText: true },
+  { gameId: 'ahorcado', label: 'Ahorcado', color: '#0BC984', darkText: true },
+  { gameId: 'pictionary', label: 'Pictionary', color: '#0EA5E9', darkText: false },
+  { gameId: 'mimica', label: 'Mímica', color: '#F43F5E', darkText: false },
+]
+
+const SLICE_DEG = 360 / SEGMENTS.length // 45 deg
+const BULB_COUNT = 24
+
+function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy + r * Math.sin(rad),
+  }
+}
+
+function describeSlice(cx: number, cy: number, r: number, startAngle: number, endAngle: number) {
+  const start = polarToCartesian(cx, cy, r, endAngle)
+  const end = polarToCartesian(cx, cy, r, startAngle)
+  const largeArcFlag = endAngle - startAngle <= 180 ? '0' : '1'
+  return `M ${cx} ${cy} L ${start.x} ${start.y} A ${r} ${r} 0 ${largeArcFlag} 0 ${end.x} ${end.y} Z`
+}
+
+function GameIcon({ gameId, className }: { gameId: GameId; className?: string }) {
+  switch (gameId) {
+    case 'cien-argentinos':
+      return <HelpCircle className={className} />
+    case 'ahorcado':
+      return <Skull className={className} />
+    case 'pictionary':
+      return <Palette className={className} />
+    case 'mimica':
+      return <Drama className={className} />
+  }
+}
+
+export function RouletteHub({
+  state,
+  onLaunchGame,
+  onRotateTeamPlayer,
+  onCycleTurn,
+}: RouletteHubProps) {
+  const [rotation, setRotation] = useState(0)
+  const [isSpinning, setIsSpinning] = useState(false)
+  const [selectedGame, setSelectedGame] = useState<GameId | null>(null)
+  const [showManualPicker, setShowManualPicker] = useState(false)
+  const [pointerKick, setPointerKick] = useState(false)
+
+  const rotationRef = useRef(0)
+  const velocityRef = useRef(0)
+  const lastSliceIndexRef = useRef(-1)
+  const rafRef = useRef<number | null>(null)
+  const lastTimeRef = useRef<number>(0)
+
+  const activeTeam =
+    state.mode === 'teams'
+      ? state.teams[state.currentTurnIndex % Math.max(1, state.teams.length)]
+      : null
+  const activeTeamMember = activeTeam
+    ? getActiveTeamPlayer(activeTeam, state.players)
+    : null
+  const activePlayer =
+    state.mode === 'individual'
+      ? state.players[state.currentTurnIndex % Math.max(1, state.players.length)]
+      : null
+
+  const getSegmentAtAngle = (deg: number): number => {
+    const normalized = ((360 - (deg % 360)) + 360) % 360
+    return Math.floor(normalized / SLICE_DEG) % SEGMENTS.length
+  }
+
+  const spin = useCallback(() => {
+    if (isSpinning) return
+    setSelectedGame(null)
+    setIsSpinning(true)
+
+    // Realistic initial angular velocity (degrees per second): ~900 to 1350 deg/s
+    velocityRef.current = 980 + Math.random() * 440
+    lastTimeRef.current = performance.now()
+    lastSliceIndexRef.current = getSegmentAtAngle(rotationRef.current)
+
+    const tick = (now: number) => {
+      const dt = Math.min((now - lastTimeRef.current) / 1000, 0.05)
+      lastTimeRef.current = now
+
+      // Realistic friction: exponential drag + slight Coulomb friction at low speed
+      const friction = Math.pow(0.42, dt)
+      velocityRef.current = Math.max(0, velocityRef.current * friction - 26 * dt)
+
+      rotationRef.current = (rotationRef.current + velocityRef.current * dt) % 360000
+      setRotation(rotationRef.current)
+
+      const currentSlice = getSegmentAtAngle(rotationRef.current)
+      if (currentSlice !== lastSliceIndexRef.current) {
+        lastSliceIndexRef.current = currentSlice
+        const pitch = 0.85 + Math.min(velocityRef.current / 1200, 0.4)
+        soundEngine.playWheelTick(pitch)
+        setPointerKick(true)
+        window.setTimeout(() => setPointerKick(false), 75)
+      }
+
+      if (velocityRef.current > 3.5) {
+        rafRef.current = requestAnimationFrame(tick)
+      } else {
+        rafRef.current = null
+        setIsSpinning(false)
+        const winningSegment = SEGMENTS[getSegmentAtAngle(rotationRef.current)]
+        setSelectedGame(winningSegment.gameId)
+        soundEngine.playCorrect()
+      }
+    }
+
+    rafRef.current = requestAnimationFrame(tick)
+  }, [isSpinning])
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+    }
+  }, [])
+
+  // Keyboard shortcut: Spacebar to spin when idle
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (
+        e.code === 'Space' &&
+        !isSpinning &&
+        !selectedGame &&
+        !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLButtonElement)
+      ) {
+        e.preventDefault()
+        spin()
+      }
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [isSpinning, selectedGame, spin])
+
+  const selectedMeta = selectedGame ? GAMES_META[selectedGame] : null
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+      <div className="grid items-center gap-8 lg:grid-cols-12">
+        {/* Left/Center: Interactive Roulette Wheel */}
+        <div className="flex flex-col items-center lg:col-span-7">
+          <div className="relative flex items-center justify-center">
+            {/* Pointer Flapper at Top (12 o'clock) */}
+            <div
+              className="pointer-events-none absolute -top-4 left-1/2 z-20 -translate-x-1/2 transition-transform duration-75"
+              style={{
+                transformOrigin: '50% 18%',
+                transform: `translateX(-50%) rotate(${pointerKick ? '-18deg' : '0deg'})`,
+              }}
+            >
+              <svg width="46" height="54" viewBox="0 0 46 54" className="drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)]">
+                <polygon
+                  points="23,52 4,10 23,18 42,10"
+                  fill="#F5C451"
+                  stroke="#0A1022"
+                  strokeWidth="3"
+                  strokeLinejoin="round"
+                />
+                <circle cx="23" cy="14" r="6" fill="#FFFBEB" stroke="#0A1022" strokeWidth="2.5" />
+              </svg>
+            </div>
+
+            {/* Outer Festive Bezel + Rotating SVG Wheel */}
+            <div className="relative h-[340px] w-[340px] sm:h-[440px] sm:w-[440px] lg:h-[480px] lg:w-[480px]">
+              {/* Static outer gold rim with party bulbs */}
+              <svg
+                viewBox="0 0 500 500"
+                className="pointer-events-none absolute inset-0 h-full w-full drop-shadow-[0_24px_55px_rgba(0,0,0,0.65)]"
+              >
+                <defs>
+                  <linearGradient id="goldRim" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#FDE68A" />
+                    <stop offset="45%" stopColor="#F5B82E" />
+                    <stop offset="100%" stopColor="#B47B0E" />
+                  </linearGradient>
+                </defs>
+                <circle cx="250" cy="250" r="245" fill="#0B1328" stroke="url(#goldRim)" strokeWidth="10" />
+                {Array.from({ length: BULB_COUNT }).map((_, i) => {
+                  const pos = polarToCartesian(250, 250, 232, (i * 360) / BULB_COUNT)
+                  const lit = isSpinning ? i % 2 === Math.floor(rotation / 22) % 2 : i % 2 === 0
+                  return (
+                    <circle
+                      key={i}
+                      cx={pos.x}
+                      cy={pos.y}
+                      r={lit ? 4.4 : 3.2}
+                      fill={lit ? '#FEF08A' : '#785715'}
+                    />
+                  )
+                })}
+              </svg>
+
+              {/* Rotating Wheel Disc */}
+              <svg
+                viewBox="0 0 500 500"
+                className="pointer-events-none h-full w-full"
+                style={{
+                  transform: `rotate(${rotation}deg)`,
+                  willChange: isSpinning ? 'transform' : 'auto',
+                }}
+              >
+                {SEGMENTS.map((seg, idx) => {
+                  const startAngle = idx * SLICE_DEG
+                  const endAngle = startAngle + SLICE_DEG
+                  const midAngle = startAngle + SLICE_DEG / 2
+                  const textPos = polarToCartesian(250, 250, 142, midAngle)
+
+                  return (
+                    <g key={idx}>
+                      <path
+                        d={describeSlice(250, 250, 218, startAngle, endAngle)}
+                        fill={seg.color}
+                        stroke="#090F20"
+                        strokeWidth="3.5"
+                      />
+                      {/* Divider peg on rim */}
+                      {(() => {
+                        const peg = polarToCartesian(250, 250, 212, startAngle)
+                        return (
+                          <circle
+                            cx={peg.x}
+                            cy={peg.y}
+                            r="4.5"
+                            fill="#FFFBEB"
+                            stroke="#090F20"
+                            strokeWidth="2"
+                          />
+                        )
+                      })()}
+                      <text
+                        x={textPos.x}
+                        y={textPos.y}
+                        fill={seg.darkText ? '#070B16' : '#FFFFFF'}
+                        fontSize="17"
+                        fontWeight="900"
+                        fontFamily="Outfit, system-ui, sans-serif"
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        transform={`rotate(${midAngle - 90}, ${textPos.x}, ${textPos.y})`}
+                      >
+                        {seg.label}
+                      </text>
+                    </g>
+                  )
+                })}
+              </svg>
+
+              {/* Center Interactive Spin Hub */}
+              <button
+                type="button"
+                onClick={spin}
+                disabled={isSpinning}
+                aria-label="Girar la ruleta"
+                className="group absolute top-1/2 left-1/2 z-10 flex h-24 w-24 -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center justify-center rounded-full border-4 border-amber-300 bg-[#0A1022] text-amber-300 shadow-[0_0_30px_rgba(245,196,81,0.45)] transition hover:scale-105 hover:bg-amber-400 hover:text-slate-950 active:scale-95 disabled:cursor-wait disabled:hover:scale-100 sm:h-28 sm:w-28"
+              >
+                <Sparkles className="h-6 w-6 transition group-hover:rotate-12" />
+                <span className="mt-0.5 font-display text-sm font-black tracking-wider uppercase sm:text-base">
+                  {isSpinning ? '...' : 'GIRAR'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Discreet Manual Game Selector below wheel */}
+          <div className="relative z-20 mt-6 flex flex-col items-center">
+            <button
+              type="button"
+              onClick={() => setShowManualPicker((v) => !v)}
+              className="cursor-pointer text-sm font-semibold text-slate-400 underline decoration-slate-600 underline-offset-4 transition hover:text-amber-300"
+            >
+              {showManualPicker ? 'Ocultar selector manual' : 'Elegir juego manualmente'}
+            </button>
+
+            {showManualPicker && (
+              <div className="mt-3 flex flex-wrap justify-center gap-2.5">
+                {(Object.keys(GAMES_META) as GameId[]).map((gid) => {
+                  const meta = GAMES_META[gid]
+                  return (
+                    <button
+                      key={gid}
+                      type="button"
+                      onClick={() => onLaunchGame(gid)}
+                      className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2 text-sm font-bold text-slate-100 transition hover:bg-white/10"
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: meta.accent }}
+                      />
+                      <span>{meta.title}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Panel: Turn Info + Spin CTA or Result Announcement */}
+        <div className="space-y-5 lg:col-span-5">
+          {/* Active Turn Card */}
+          <div className="party-card rounded-3xl p-6">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold tracking-wider text-slate-400 uppercase">
+                Turno Actual · Ronda {state.roundsPlayed + 1}
+              </span>
+              <button
+                type="button"
+                onClick={onCycleTurn}
+                className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>Cambiar turno</span>
+              </button>
+            </div>
+
+            {activeTeam ? (
+              <div className="mt-3">
+                <div className="flex items-center gap-3">
+                  <span
+                    className="h-5 w-5 rounded-full shadow-lg"
+                    style={{
+                      backgroundColor: activeTeam.color,
+                      boxShadow: `0 0 18px ${activeTeam.color}`,
+                    }}
+                  />
+                  <h2 className="font-display text-3xl font-black text-white">
+                    {activeTeam.name}
+                  </h2>
+                </div>
+
+                {activeTeamMember?.player && (
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/10 px-4 py-3">
+                    <div className="flex items-center gap-2.5">
+                      <UserCheck className="h-5 w-5 text-amber-300" />
+                      <div>
+                        <div className="text-xs font-semibold text-amber-200/80">
+                          Le toca pasar (rotación {activeTeamMember.slotNumber} de{' '}
+                          {activeTeamMember.totalInTeam})
+                        </div>
+                        <div className="font-display text-xl font-extrabold text-white">
+                          {activeTeamMember.player.name}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRotateTeamPlayer(activeTeam.id)}
+                      className="cursor-pointer rounded-xl border border-amber-300/30 bg-black/25 px-3 py-1.5 text-xs font-bold text-amber-200 transition hover:bg-black/40"
+                    >
+                      Siguiente integrante
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              activePlayer && (
+                <div className="mt-3">
+                  <h2 className="font-display text-3xl font-black text-white">
+                    {activePlayer.name}
+                  </h2>
+                  <p className="mt-1 text-sm text-amber-300">
+                    Puntaje actual: <span className="font-bold">{activePlayer.score} pts</span>
+                  </p>
+                </div>
+              )
+            )}
+          </div>
+
+          {/* Selected Game Announcement OR Main Spin Button */}
+          {selectedMeta ? (
+            <div
+              className="party-card-gold rounded-3xl p-6"
+              style={{
+                borderColor: `${selectedMeta.accent}80`,
+              }}
+            >
+              <div className="flex items-center gap-3">
+                <div
+                  className="flex h-14 w-14 items-center justify-center rounded-2xl text-slate-950 shadow-lg"
+                  style={{ backgroundColor: selectedMeta.accent }}
+                >
+                  <GameIcon gameId={selectedMeta.id} className="h-8 w-8" />
+                </div>
+                <div>
+                  <div className="text-xs font-extrabold tracking-widest text-amber-300 uppercase">
+                    ¡La ruleta eligió!
+                  </div>
+                  <h3 className="font-display text-3xl font-black text-white">
+                    {selectedMeta.title}
+                  </h3>
+                </div>
+              </div>
+
+              <p className="mt-4 text-base leading-relaxed text-slate-200">
+                {selectedMeta.rulesSummary}
+              </p>
+
+              <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => onLaunchGame(selectedMeta.id)}
+                  className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl px-6 py-4 font-display text-xl font-black text-slate-950 shadow-xl transition hover:scale-[1.02] active:scale-[0.99]"
+                  style={{ backgroundColor: selectedMeta.accent }}
+                >
+                  <Play className="h-6 w-6 fill-current" />
+                  <span>¡EMPEZAR!</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={spin}
+                  className="cursor-pointer rounded-2xl border border-white/15 bg-white/5 px-5 py-4 text-sm font-bold text-slate-200 transition hover:bg-white/10"
+                >
+                  Girar otra vez
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="party-card rounded-3xl p-6">
+              <button
+                type="button"
+                onClick={spin}
+                disabled={isSpinning}
+                className="flex w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-8 py-5 font-display text-2xl font-black text-slate-950 shadow-xl shadow-amber-500/25 transition hover:scale-[1.02] hover:brightness-105 active:scale-[0.99] disabled:cursor-wait disabled:opacity-70"
+              >
+                <Sparkles className="h-7 w-7" />
+                <span>{isSpinning ? '¡Girando...!' : '¡GIRAR RULETA!'}</span>
+              </button>
+
+              <div className="mt-5 grid grid-cols-2 gap-2.5">
+                {(Object.keys(GAMES_META) as GameId[]).map((gid) => {
+                  const meta = GAMES_META[gid]
+                  return (
+                    <div
+                      key={gid}
+                      className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5"
+                    >
+                      <span
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-950"
+                        style={{ backgroundColor: meta.accent }}
+                      >
+                        <GameIcon gameId={gid} className="h-4 w-4" />
+                      </span>
+                      <span className="truncate text-sm font-bold text-slate-100">
+                        {meta.shortTitle}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <p className="mt-4 text-center text-xs text-slate-400">
+                Tip: también podés apretar la <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-slate-200">barra espaciadora</kbd> para girar.
+              </p>
+            </div>
+          )}
+
+          {/* Recent rounds mini feed */}
+          {state.history.length > 0 && (
+            <div className="rounded-2xl border border-white/8 bg-white/[0.02] px-4 py-3">
+              <div className="text-xs font-bold tracking-wider text-slate-400 uppercase">
+                Últimas rondas
+              </div>
+              <ul className="mt-2 space-y-1.5">
+                {state.history.slice(0, 3).map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-center justify-between text-sm text-slate-300"
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <ChevronRight className="h-3.5 w-3.5 text-amber-400" />
+                      <span className="font-semibold text-white">{item.winnerName}</span>
+                      <span className="text-slate-400">
+                        en {GAMES_META[item.gameId].shortTitle}
+                      </span>
+                    </span>
+                    <span className="ml-2 shrink-0 font-display font-bold text-amber-300">
+                      +{item.points}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
