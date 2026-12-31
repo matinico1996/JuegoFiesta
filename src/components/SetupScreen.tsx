@@ -107,11 +107,12 @@ export function SetupScreen({
             Ruleta de Año Nuevo
           </h1>
           <p className="mt-1.5 max-w-2xl text-base text-slate-300">
-            Escaneá el QR con tu celular, elegí tu nombre y preparate para jugar en vivo a{' '}
+            Escaneá el QR con tu celular, elegí tu nombre y jugá en vivo a{' '}
             <span className="font-semibold text-amber-300">100 Argentinos</span>,{' '}
             <span className="font-semibold text-emerald-300">Ahorcado</span>,{' '}
-            <span className="font-semibold text-cyan-300">Pictionary</span> y{' '}
-            <span className="font-semibold text-rose-300">Mímica</span>.
+            <span className="font-semibold text-cyan-300">Pictionary</span>,{' '}
+            <span className="font-semibold text-pink-300">Mímica</span> y{' '}
+            <span className="font-semibold text-red-400">El Impostor</span>.
           </p>
         </div>
 

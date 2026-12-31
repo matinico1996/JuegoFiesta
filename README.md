@@ -24,9 +24,10 @@ En una terminal levantá el servidor local (`npm run server`) y en otra el dev s
 - **Dos vistas dedicadas:**
   - `/` (**TV / Host**): estética festiva, sonidos Web Audio API, confeti, botón **“Mostrar QR”** en cualquier momento y controles de respaldo si a alguien se le apaga el celular.
   - `/mando` (**Celular**): mobile-first (`touch-action: manipulation`), reconexión automática por `localStorage`, barra superior fija con ícono, nombre, equipo y puntaje.
-- **Ruleta y 4 juegos sincronizados en vivo:**
+- **Ruleta (5 porciones de 72°) y 5 juegos sincronizados en vivo:**
   1. **100 Argentinos Dicen** ([`src/data/cienArgentinos.json`](src/data/cienArgentinos.json)): elección de 4 preguntas desde el celu, **Cara a Cara** con pulsador rojo **“¡YO SÉ!”** al milisegundo y mando secreto del conductor.
   2. **Ahorcado** ([`src/data/ahorcado.json`](src/data/ahorcado.json)): elección de 3 palabras o **palabra personalizada secreta** en el celu + teclado A–Z con **Ñ** sincronizado en todos los celulares.
   3. **Pictionary** ([`src/data/pictionary.json`](src/data/pictionary.json)): elección secreta (10/20/30 pts), pizarra táctil en el celular con coordenadas normalizadas (`0..1`) dibujando en vivo en la TV y **reacciones flotantes** desde los demás celulares.
   4. **Dígalo con Mímica** ([`src/data/mimica.json`](src/data/mimica.json)): tarjeta secreta visible solo en el celular del actor, categoría y reloj en la TV, modo 1 tarjeta o Modo ráfaga.
+  5. **El Impostor** ([`src/data/impostor.json`](src/data/impostor.json) — 96 palabras argentinas en 6 categorías): 1 o 2 impostores, pista de categoría opcional, tarjeta secreta *mantener presionado* en cada celular, orden aleatorio de pistas, cronómetro de debate, votación secreta, revelación dramática con **Última bala** y puntajes integrados a equipos o individual.
 - **Podio y Revancha sin desconectar celulares:** reinicia puntajes y mazos manteniendo a los 11 celulares vinculados con sus mismos íconos.

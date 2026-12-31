@@ -266,6 +266,120 @@ class PartySoundEngine {
       osc.stop(start + 0.36)
     })
   }
+
+  /** Suspenseful drumroll + rising low tension when closing El Impostor voting */
+  public playDrumroll() {
+    const ctx = this.getContext()
+    if (!ctx) return
+    const now = ctx.currentTime
+    const duration = 1.45
+
+    // Rising sub-bass tension swell
+    const padOsc = ctx.createOscillator()
+    const padGain = ctx.createGain()
+    padOsc.type = 'sawtooth'
+    const padFilter = ctx.createBiquadFilter()
+    padFilter.type = 'lowpass'
+    padFilter.frequency.setValueAtTime(220, now)
+    padFilter.frequency.exponentialRampToValueAtTime(750, now + duration)
+
+    padOsc.frequency.setValueAtTime(75, now)
+    padOsc.frequency.exponentialRampToValueAtTime(145, now + duration)
+
+    padGain.gain.setValueAtTime(0.001, now)
+    padGain.gain.linearRampToValueAtTime(0.11, now + duration * 0.85)
+    padGain.gain.exponentialRampToValueAtTime(0.001, now + duration + 0.08)
+
+    padOsc.connect(padFilter)
+    padFilter.connect(padGain)
+    padGain.connect(ctx.destination)
+    padOsc.start(now)
+    padOsc.stop(now + duration + 0.1)
+
+    // Accelerating snare/tom drumroll hits
+    let t = 0
+    let step = 0.095
+    let hitIndex = 0
+    while (t < duration - 0.05) {
+      const start = now + t
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'triangle'
+      const basePitch = hitIndex % 2 === 0 ? 185 : 215
+      osc.frequency.setValueAtTime(basePitch + t * 55, start)
+      osc.frequency.exponentialRampToValueAtTime(90, start + 0.045)
+
+      const vol = 0.08 + (t / duration) * 0.13
+      gain.gain.setValueAtTime(vol, start)
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.055)
+
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(start)
+      osc.stop(start + 0.06)
+
+      t += step
+      step = Math.max(0.036, step * 0.93)
+      hitIndex += 1
+    }
+  }
+
+  /** Dramatic reveal sting when unveiling whether the voted player was Impostor or Innocent */
+  public playImpostorReveal(wasImpostor: boolean) {
+    const ctx = this.getContext()
+    if (!ctx) return
+    const now = ctx.currentTime
+
+    if (wasImpostor) {
+      // Dramatic caught-impostor chord hit + bright stinger (D4 + F#4 + A4 + D5)
+      const freqs = [293.66, 369.99, 440, 587.33]
+      freqs.forEach((f, idx) => {
+        const start = now + idx * 0.035
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = idx === 0 ? 'sawtooth' : 'triangle'
+        const filter = ctx.createBiquadFilter()
+        filter.type = 'lowpass'
+        filter.frequency.setValueAtTime(1800, start)
+
+        osc.frequency.setValueAtTime(f, start)
+        gain.gain.setValueAtTime(0.001, start)
+        gain.gain.linearRampToValueAtTime(0.14, start + 0.025)
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.78)
+
+        osc.connect(filter)
+        filter.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(start)
+        osc.stop(start + 0.82)
+      })
+    } else {
+      // Ominous descending minor drop ("¡Era Inocente!")
+      const notes = [311.13, 277.18, 233.08, 174.61] // Eb4 -> C#4 -> Bb3 -> F3
+      notes.forEach((f, idx) => {
+        const start = now + idx * 0.14
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        const filter = ctx.createBiquadFilter()
+        filter.type = 'lowpass'
+        filter.frequency.setValueAtTime(850, start)
+
+        osc.type = 'sawtooth'
+        osc.frequency.setValueAtTime(f, start)
+        osc.frequency.linearRampToValueAtTime(f * 0.94, start + 0.28)
+
+        gain.gain.setValueAtTime(0.001, start)
+        gain.gain.linearRampToValueAtTime(0.15, start + 0.02)
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.36)
+
+        osc.connect(filter)
+        filter.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(start)
+        osc.stop(start + 0.4)
+      })
+    }
+  }
 }
 
 export const soundEngine = new PartySoundEngine()

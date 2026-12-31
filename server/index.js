@@ -24,6 +24,7 @@ const CIEN_ROUNDS = loadJson('src/data/cienArgentinos.json')
 const AHORCADO_ENTRIES = loadJson('src/data/ahorcado.json')
 const PICTIONARY_PROMPTS = loadJson('src/data/pictionary.json')
 const MIMICA_CARDS = loadJson('src/data/mimica.json')
+const IMPOSTOR_WORDS = loadJson('src/data/impostor.json')
 
 const FIXED_PLAYERS = AVATARS_DATA.fixedPlayers
 const ICON_POOL = AVATARS_DATA.icons
@@ -36,10 +37,7 @@ const ROULETTE_SEGMENTS = [
   'ahorcado',
   'pictionary',
   'mimica',
-  'cien-argentinos',
-  'ahorcado',
-  'pictionary',
-  'mimica',
+  'impostor',
 ]
 
 // --- Helper functions ---
@@ -103,7 +101,9 @@ function createInitialState() {
       ahorcado: [],
       pictionary: [],
       mimica: [],
+      impostor: [],
     },
+    lastImpostorIds: [],
     muted: false,
     roundsPlayed: 0,
     history: [],
@@ -139,6 +139,7 @@ function loadPersistedState() {
       ...parsed,
       players,
       usedIds: { ...base.usedIds, ...(parsed.usedIds || {}) },
+      lastImpostorIds: Array.isArray(parsed.lastImpostorIds) ? parsed.lastImpostorIds : [],
       roulette: {
         ...base.roulette,
         ...(parsed.roulette || {}),
@@ -153,6 +154,9 @@ function loadPersistedState() {
               : undefined,
             mimica: parsed.session.mimica
               ? { ...parsed.session.mimica, timerRunning: false }
+              : undefined,
+            impostor: parsed.session.impostor
+              ? { ...parsed.session.impostor, debateTimerRunning: false }
               : undefined,
           }
         : null,
@@ -310,6 +314,37 @@ function createGameSession(gameId) {
         secondsLeft: 60,
         timerRunning: false,
         strokes: [],
+        awarded: false,
+      },
+    }
+  }
+
+  if (gameId === 'impostor') {
+    return {
+      gameId: 'impostor',
+      impostor: {
+        phase: 'config',
+        impostorCount: 2,
+        showCategoryHint: true,
+        selectedCategory: 'Aleatoria',
+        secretWord: null,
+        impostorIds: [],
+        alivePlayerIds: state.players.map((p) => p.id),
+        eliminatedPlayerIds: [],
+        caughtImpostorIds: [],
+        lastBulletWinnerId: null,
+        confirmedRolePlayerIds: [],
+        turnOrder: [],
+        clueIndex: 0,
+        clueRoundNumber: 1,
+        debateDuration: 60,
+        debateSecondsLeft: 60,
+        debateTimerRunning: false,
+        votes: {},
+        correctImpostorVoterIds: [],
+        revealDramaticUntil: null,
+        lastVoteOutcome: null,
+        scoreBreakdown: [],
         awarded: false,
       },
     }
@@ -542,6 +577,26 @@ setInterval(() => {
       })
     }
   }
+
+  if (state.session.impostor && state.session.impostor.debateTimerRunning) {
+    const imp = state.session.impostor
+    if (imp.debateSecondsLeft <= 1) {
+      imp.debateSecondsLeft = 0
+      imp.debateTimerRunning = false
+      emitSfx({ type: 'time-up' })
+      broadcastState()
+    } else {
+      imp.debateSecondsLeft -= 1
+      if (imp.debateSecondsLeft <= 10 && imp.debateSecondsLeft > 0) {
+        emitSfx({ type: 'tick', secondsLeft: imp.debateSecondsLeft })
+      }
+      io.emit('timer:tick', {
+        gameId: 'impostor',
+        secondsLeft: imp.debateSecondsLeft,
+        timerRunning: imp.debateTimerRunning,
+      })
+    }
+  }
 }, 1000)
 
 // --- Socket.io Connection & Event Handlers ---
@@ -735,7 +790,9 @@ io.on('connection', (socket) => {
       ahorcado: [],
       pictionary: [],
       mimica: [],
+      impostor: [],
     }
+    state.lastImpostorIds = []
     state.roulette = {
       spinning: false,
       spinId: state.roulette.spinId + 1,
@@ -791,7 +848,7 @@ io.on('connection', (socket) => {
   })
 
   socket.on('game:launch', ({ gameId } = {}) => {
-    if (!['cien-argentinos', 'ahorcado', 'pictionary', 'mimica'].includes(gameId)) return
+    if (!['cien-argentinos', 'ahorcado', 'pictionary', 'mimica', 'impostor'].includes(gameId)) return
     state.screen = 'game'
     state.activeGame = gameId
     state.roulette.spinning = false
@@ -1326,6 +1383,400 @@ io.on('connection', (socket) => {
 
   socket.on('mimica:next-round', () => {
     state.session = createGameSession('mimica')
+    broadcastState()
+  })
+
+  // =========================================================================
+  // GAME E: EL IMPOSTOR (5 FASES + ÚLTIMA BALA + PUNTAJES INTEGRADOS)
+  // =========================================================================
+
+  socket.on('impostor:config', ({ impostorCount, showCategoryHint, selectedCategory } = {}) => {
+    const imp = state.session?.impostor
+    if (!imp || imp.phase !== 'config') return
+    if (impostorCount === 1 || impostorCount === 2) imp.impostorCount = impostorCount
+    if (typeof showCategoryHint === 'boolean') imp.showCategoryHint = showCategoryHint
+    if (typeof selectedCategory === 'string') imp.selectedCategory = selectedCategory
+    broadcastState()
+  })
+
+  socket.on('impostor:deal-roles', () => {
+    const imp = state.session?.impostor
+    if (!imp) return
+
+    const count = imp.impostorCount === 1 ? 1 : 2
+    // Prefer connected/claimed players when enough are linked; otherwise use all 11 players
+    const connectedPool = state.players.filter((p) => p.claimed || p.online)
+    const basePool = connectedPool.length >= count + 2 ? connectedPool : state.players
+
+    // Avoid repeating last round's impostors whenever enough other candidates exist
+    const lastSet = new Set(state.lastImpostorIds || [])
+    const freshPool = basePool.filter((p) => !lastSet.has(p.id))
+    const chosenPool = freshPool.length >= count ? freshPool : basePool
+    const impostorIds = shuffle(chosenPool)
+      .slice(0, count)
+      .map((p) => p.id)
+
+    state.lastImpostorIds = impostorIds
+
+    // Select unused secret word from requested category (or random across all categories)
+    const categoryPool =
+      imp.selectedCategory && imp.selectedCategory !== 'Aleatoria'
+        ? IMPOSTOR_WORDS.filter((w) => w.category === imp.selectedCategory)
+        : IMPOSTOR_WORDS
+    const secretWord = pickUnusedList(categoryPool, state.usedIds.impostor, 1)[0] || IMPOSTOR_WORDS[0]
+    if (secretWord && !state.usedIds.impostor.includes(secretWord.id)) {
+      state.usedIds.impostor.push(secretWord.id)
+    }
+
+    const aliveIds = state.players.map((p) => p.id)
+    imp.secretWord = secretWord
+    imp.impostorIds = impostorIds
+    imp.alivePlayerIds = aliveIds
+    imp.eliminatedPlayerIds = []
+    imp.caughtImpostorIds = []
+    imp.lastBulletWinnerId = null
+    imp.confirmedRolePlayerIds = []
+    imp.turnOrder = shuffle(aliveIds)
+    imp.clueIndex = 0
+    imp.clueRoundNumber = 1
+    imp.votes = {}
+    imp.correctImpostorVoterIds = []
+    imp.revealDramaticUntil = null
+    imp.lastVoteOutcome = null
+    imp.scoreBreakdown = []
+    imp.awarded = false
+    imp.phase = 'roles'
+
+    emitSfx({ type: 'card-flip' })
+    broadcastState(true)
+  })
+
+  socket.on('impostor:confirm-role', ({ playerId } = {}) => {
+    const imp = state.session?.impostor
+    if (!imp || imp.phase !== 'roles') return
+    const pid = playerId || socketToPlayerId.get(socket.id)
+    if (!pid) return
+    if (!imp.confirmedRolePlayerIds.includes(pid)) {
+      imp.confirmedRolePlayerIds.push(pid)
+      emitSfx({ type: 'key' })
+      broadcastState()
+    }
+  })
+
+  socket.on('impostor:start-clues', () => {
+    const imp = state.session?.impostor
+    if (!imp) return
+    imp.turnOrder = shuffle(imp.alivePlayerIds)
+    imp.clueIndex = 0
+    imp.phase = 'clues'
+    emitSfx({ type: 'card-flip' })
+    broadcastState()
+  })
+
+  socket.on('impostor:next-clue', () => {
+    const imp = state.session?.impostor
+    if (!imp || imp.phase !== 'clues') return
+    if (imp.clueIndex < imp.turnOrder.length) {
+      imp.clueIndex += 1
+      emitSfx({ type: 'key' })
+      broadcastState()
+    }
+  })
+
+  socket.on('impostor:another-clue-round', () => {
+    const imp = state.session?.impostor
+    if (!imp) return
+    imp.clueRoundNumber += 1
+    imp.turnOrder = shuffle(imp.alivePlayerIds)
+    imp.clueIndex = 0
+    imp.phase = 'clues'
+    emitSfx({ type: 'card-flip' })
+    broadcastState()
+  })
+
+  socket.on('impostor:start-debate', () => {
+    const imp = state.session?.impostor
+    if (!imp) return
+    imp.debateSecondsLeft = imp.debateDuration
+    imp.debateTimerRunning = true
+    imp.phase = 'debate'
+    emitSfx({ type: 'card-flip' })
+    broadcastState()
+  })
+
+  socket.on('impostor:debate-config', ({ duration } = {}) => {
+    const imp = state.session?.impostor
+    if (!imp || (duration !== 60 && duration !== 90)) return
+    imp.debateDuration = duration
+    imp.debateSecondsLeft = duration
+    imp.debateTimerRunning = false
+    broadcastState()
+  })
+
+  socket.on('impostor:toggle-debate-timer', () => {
+    const imp = state.session?.impostor
+    if (!imp || imp.phase !== 'debate') return
+    if (imp.debateSecondsLeft <= 0) imp.debateSecondsLeft = imp.debateDuration
+    imp.debateTimerRunning = !imp.debateTimerRunning
+    broadcastState()
+  })
+
+  socket.on('impostor:open-voting', () => {
+    const imp = state.session?.impostor
+    if (!imp) return
+    imp.debateTimerRunning = false
+    imp.votes = {}
+    imp.phase = 'voting'
+    emitSfx({ type: 'card-flip' })
+    broadcastState()
+  })
+
+  socket.on('impostor:cast-vote', ({ targetPlayerId, voterId } = {}) => {
+    const imp = state.session?.impostor
+    if (!imp || imp.phase !== 'voting') return
+    const voter = voterId || socketToPlayerId.get(socket.id)
+    if (!voter || !targetPlayerId) return
+    if (!imp.alivePlayerIds.includes(voter)) return
+    if (!imp.alivePlayerIds.includes(targetPlayerId)) return
+    if (voter === targetPlayerId) return
+    imp.votes[voter] = targetPlayerId
+    emitSfx({ type: 'key' })
+    broadcastState()
+  })
+
+  socket.on('impostor:close-voting', () => {
+    const imp = state.session?.impostor
+    if (!imp || imp.phase !== 'voting') return
+
+    const tally = {}
+    for (const pid of imp.alivePlayerIds) tally[pid] = 0
+
+    for (const [voterId, targetId] of Object.entries(imp.votes)) {
+      if (imp.alivePlayerIds.includes(targetId)) {
+        tally[targetId] = (tally[targetId] || 0) + 1
+      }
+      // Track every innocent who correctly voted for an actual Impostor (+15 pts at round end)
+      if (!imp.impostorIds.includes(voterId) && imp.impostorIds.includes(targetId)) {
+        if (!imp.correctImpostorVoterIds.includes(voterId)) {
+          imp.correctImpostorVoterIds.push(voterId)
+        }
+      }
+    }
+
+    let maxVotes = 0
+    for (const count of Object.values(tally)) {
+      if (count > maxVotes) maxVotes = count
+    }
+
+    const topIds =
+      maxVotes > 0
+        ? Object.entries(tally)
+            .filter(([, count]) => count === maxVotes)
+            .map(([pid]) => pid)
+        : []
+
+    const isTie = topIds.length !== 1
+    const eliminatedPlayerId = !isTie ? topIds[0] : null
+    const eliminatedWasImpostor = eliminatedPlayerId
+      ? imp.impostorIds.includes(eliminatedPlayerId)
+      : false
+
+    if (eliminatedPlayerId) {
+      imp.alivePlayerIds = imp.alivePlayerIds.filter((id) => id !== eliminatedPlayerId)
+      if (!imp.eliminatedPlayerIds.includes(eliminatedPlayerId)) {
+        imp.eliminatedPlayerIds.push(eliminatedPlayerId)
+      }
+    }
+
+    imp.lastVoteOutcome = {
+      votesByVoter: { ...imp.votes },
+      tally,
+      isTie,
+      tiedPlayerIds: isTie ? topIds : [],
+      eliminatedPlayerId,
+      eliminatedWasImpostor,
+      lastBulletPending: eliminatedWasImpostor,
+      lastBulletGuessed: null,
+    }
+    imp.revealDramaticUntil = Date.now() + 1500
+    imp.phase = 'reveal'
+
+    // Suspenseful drumroll followed by dramatic reveal sting
+    emitSfx({ type: 'drumroll' })
+    setTimeout(() => {
+      if (eliminatedPlayerId) {
+        emitSfx({ type: 'impostor-reveal', wasImpostor: eliminatedWasImpostor })
+      } else {
+        emitSfx({ type: 'wrong' })
+      }
+    }, 1500)
+
+    broadcastState(true)
+  })
+
+  socket.on('impostor:resolve-last-bullet', ({ guessed } = {}) => {
+    const imp = state.session?.impostor
+    if (!imp || !imp.lastVoteOutcome || !imp.lastVoteOutcome.eliminatedPlayerId) return
+    const elimId = imp.lastVoteOutcome.eliminatedPlayerId
+    imp.lastVoteOutcome.lastBulletPending = false
+    imp.lastVoteOutcome.lastBulletGuessed = Boolean(guessed)
+
+    if (guessed) {
+      imp.lastBulletWinnerId = elimId
+      emitSfx({ type: 'impostor-reveal', wasImpostor: true })
+    } else {
+      if (!imp.caughtImpostorIds.includes(elimId)) {
+        imp.caughtImpostorIds.push(elimId)
+      }
+      emitSfx({ type: 'correct', confetti: 'normal' })
+    }
+    broadcastState(true)
+  })
+
+  socket.on('impostor:continue-next-round', ({ mode } = {}) => {
+    const imp = state.session?.impostor
+    if (!imp) return
+    imp.votes = {}
+    imp.lastVoteOutcome = null
+    imp.revealDramaticUntil = null
+    if (mode === 'voting') {
+      imp.phase = 'voting'
+    } else {
+      imp.clueRoundNumber += 1
+      imp.turnOrder = shuffle(imp.alivePlayerIds)
+      imp.clueIndex = 0
+      imp.phase = 'clues'
+    }
+    emitSfx({ type: 'card-flip' })
+    broadcastState()
+  })
+
+  socket.on('impostor:finish-round', () => {
+    const imp = state.session?.impostor
+    if (!imp) return
+
+    const allImpostorsCaught =
+      !imp.lastBulletWinnerId &&
+      imp.impostorIds.length > 0 &&
+      imp.impostorIds.every((id) => imp.caughtImpostorIds.includes(id))
+
+    const breakdown = state.players.map((p) => {
+      const isImp = imp.impostorIds.includes(p.id)
+      const reasons = []
+      let points = 0
+
+      if (isImp) {
+        const wonLastBullet = imp.lastBulletWinnerId === p.id
+        const survived = !imp.caughtImpostorIds.includes(p.id) && !imp.eliminatedPlayerIds.includes(p.id)
+        if (wonLastBullet) {
+          points += 30
+          reasons.push('Última bala acertada (+30)')
+        } else if (survived) {
+          points += 30
+          reasons.push('Impostor sobrevivió (+30)')
+        } else {
+          reasons.push('Descubierto por el grupo')
+        }
+      } else {
+        if (imp.correctImpostorVoterIds.includes(p.id)) {
+          points += 15
+          reasons.push('Votó a un impostor (+15)')
+        }
+        if (allImpostorsCaught) {
+          points += 10
+          reasons.push('Bonus: atraparon a todos (+10)')
+        }
+      }
+
+      return {
+        playerId: p.id,
+        role: isImp ? 'impostor' : 'inocente',
+        points,
+        reasons,
+      }
+    })
+
+    imp.scoreBreakdown = breakdown
+    imp.phase = 'summary'
+    emitSfx({ type: 'victory', confetti: 'grand' })
+    broadcastState(true)
+  })
+
+  socket.on('impostor:apply-scores', ({ returnToHub } = {}) => {
+    const imp = state.session?.impostor
+    if (!imp || imp.awarded) return
+
+    const pointsByPlayer = new Map(imp.scoreBreakdown.map((b) => [b.playerId, b.points]))
+    let historyLabel = 'El Impostor'
+    let historyPoints = 0
+
+    if (state.mode === 'teams' && state.teams.length > 0) {
+      const activeTeamIdx = state.currentTurnIndex % state.teams.length
+      const teamDeltas = []
+      state.teams = state.teams.map((t, idx) => {
+        const teamDelta = t.playerIds.reduce((sum, pid) => sum + (pointsByPlayer.get(pid) || 0), 0)
+        if (teamDelta > 0) teamDeltas.push({ name: t.name, delta: teamDelta })
+        const nextPlayerIndex =
+          idx === activeTeamIdx && t.playerIds.length > 0
+            ? (t.currentPlayerIndex + 1) % t.playerIds.length
+            : t.currentPlayerIndex
+        return {
+          ...t,
+          score: t.score + teamDelta,
+          currentPlayerIndex: nextPlayerIndex,
+        }
+      })
+      teamDeltas.sort((a, b) => b.delta - a.delta)
+      if (teamDeltas.length > 0) {
+        const topDelta = teamDeltas[0].delta
+        const topTeams = teamDeltas.filter((td) => td.delta === topDelta)
+        historyLabel = topTeams.map((td) => td.name).join(' y ')
+        historyPoints = topDelta
+      }
+      state.currentTurnIndex = (state.currentTurnIndex + 1) % state.teams.length
+    } else {
+      let bestDelta = -1
+      state.players = state.players.map((p) => {
+        const delta = pointsByPlayer.get(p.id) || 0
+        if (delta > bestDelta) {
+          bestDelta = delta
+          historyLabel = `${p.icon} ${p.name}`
+          historyPoints = delta
+        }
+        return { ...p, score: p.score + delta }
+      })
+      state.currentTurnIndex = (state.currentTurnIndex + 1) % Math.max(1, state.players.length)
+    }
+
+    imp.awarded = true
+    state.roundsPlayed += 1
+    if (historyPoints > 0) {
+      state.history = [
+        {
+          id: `hist-${Date.now()}`,
+          gameId: 'impostor',
+          winnerName: historyLabel,
+          points: historyPoints,
+          timestamp: Date.now(),
+        },
+        ...state.history.slice(0, 29),
+      ]
+    }
+
+    if (returnToHub) {
+      state.screen = 'hub'
+      state.activeGame = null
+      state.session = null
+      state.roulette.selectedGame = null
+      state.roulette.spinning = false
+    }
+
+    emitSfx({ type: 'victory', confetti: 'normal' })
+    broadcastState(true)
+  })
+
+  socket.on('impostor:new-round', () => {
+    state.session = createGameSession('impostor')
     broadcastState()
   })
 

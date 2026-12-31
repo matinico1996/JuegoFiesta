@@ -9,6 +9,7 @@ import {
   Smartphone,
   Sparkles,
   UserCheck,
+  VenetianMask,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { GAMES_META, type GameId, type TournamentState } from '../types/game'
@@ -27,23 +28,22 @@ interface RouletteHubProps {
 interface WheelSegment {
   gameId: GameId
   label: string
+  emoji: string
   color: string
   darkText?: boolean
 }
 
+// 5 equal 72° slices matching server/index.js ROULETTE_SEGMENTS
 const SEGMENTS: WheelSegment[] = [
-  { gameId: 'cien-argentinos', label: '100 Argentinos', color: '#F5B82E', darkText: true },
-  { gameId: 'ahorcado', label: 'Ahorcado', color: '#10E89A', darkText: true },
-  { gameId: 'pictionary', label: 'Pictionary', color: '#22D3EE', darkText: true },
-  { gameId: 'mimica', label: 'Mímica', color: '#FF5C8A', darkText: false },
-  { gameId: 'cien-argentinos', label: '100 Argentinos', color: '#E09F18', darkText: true },
-  { gameId: 'ahorcado', label: 'Ahorcado', color: '#0BC984', darkText: true },
-  { gameId: 'pictionary', label: 'Pictionary', color: '#0EA5E9', darkText: false },
-  { gameId: 'mimica', label: 'Mímica', color: '#F43F5E', darkText: false },
+  { gameId: 'cien-argentinos', label: '100 Argentinos', emoji: '📋', color: '#F5B82E', darkText: true },
+  { gameId: 'ahorcado', label: 'Ahorcado', emoji: '🪢', color: '#10E89A', darkText: true },
+  { gameId: 'pictionary', label: 'Pictionary', emoji: '🎨', color: '#22D3EE', darkText: true },
+  { gameId: 'mimica', label: 'Mímica', emoji: '🎭', color: '#F472B6', darkText: true },
+  { gameId: 'impostor', label: 'El Impostor', emoji: '🕵️', color: '#DC2626', darkText: false },
 ]
 
-const SLICE_DEG = 360 / SEGMENTS.length // 45 deg
-const BULB_COUNT = 24
+const SLICE_DEG = 360 / SEGMENTS.length // 72 deg
+const BULB_COUNT = 25
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   const rad = ((angleDeg - 90) * Math.PI) / 180
@@ -70,6 +70,8 @@ function GameIcon({ gameId, className }: { gameId: GameId; className?: string })
       return <Palette className={className} />
     case 'mimica':
       return <Drama className={className} />
+    case 'impostor':
+      return <VenetianMask className={className} />
   }
 }
 
@@ -118,8 +120,8 @@ export function RouletteHub({
     setLocalSpinning(true)
 
     const startRot = rotationRef.current
-    // Compute final angle that lands cleanly inside targetSegmentIndex (with slight random offset inside the 45° wedge)
-    const offsetInsideSlice = 10 + Math.random() * 25
+    // Compute final angle that lands cleanly inside the 72° wedge
+    const offsetInsideSlice = 14 + Math.random() * 44
     const desiredNormalized = (360 - (targetSegmentIndex * SLICE_DEG + offsetInsideSlice) + 360) % 360
     const currentMod = ((startRot % 360) + 360) % 360
     const deltaToTarget = (desiredNormalized - currentMod + 360) % 360
@@ -279,7 +281,8 @@ export function RouletteHub({
                   const startAngle = idx * SLICE_DEG
                   const endAngle = startAngle + SLICE_DEG
                   const midAngle = startAngle + SLICE_DEG / 2
-                  const textPos = polarToCartesian(250, 250, 142, midAngle)
+                  const emojiPos = polarToCartesian(250, 250, 174, midAngle)
+                  const textPos = polarToCartesian(250, 250, 128, midAngle)
 
                   return (
                     <g key={idx}>
@@ -287,7 +290,7 @@ export function RouletteHub({
                         d={describeSlice(250, 250, 218, startAngle, endAngle)}
                         fill={seg.color}
                         stroke="#090F20"
-                        strokeWidth="3.5"
+                        strokeWidth="4"
                       />
                       {(() => {
                         const peg = polarToCartesian(250, 250, 212, startAngle)
@@ -295,7 +298,7 @@ export function RouletteHub({
                           <circle
                             cx={peg.x}
                             cy={peg.y}
-                            r="4.5"
+                            r="5"
                             fill="#FFFBEB"
                             stroke="#090F20"
                             strokeWidth="2"
@@ -303,15 +306,25 @@ export function RouletteHub({
                         )
                       })()}
                       <text
+                        x={emojiPos.x}
+                        y={emojiPos.y}
+                        fontSize="28"
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        transform={`rotate(${midAngle}, ${emojiPos.x}, ${emojiPos.y})`}
+                      >
+                        {seg.emoji}
+                      </text>
+                      <text
                         x={textPos.x}
                         y={textPos.y}
                         fill={seg.darkText ? '#070B16' : '#FFFFFF'}
-                        fontSize="17"
+                        fontSize="16"
                         fontWeight="900"
                         fontFamily="Outfit, system-ui, sans-serif"
                         textAnchor="middle"
                         dominantBaseline="middle"
-                        transform={`rotate(${midAngle - 90}, ${textPos.x}, ${textPos.y})`}
+                        transform={`rotate(${midAngle}, ${textPos.x}, ${textPos.y})`}
                       >
                         {seg.label}
                       </text>

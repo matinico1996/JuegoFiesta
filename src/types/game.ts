@@ -1,9 +1,10 @@
 import type { AhorcadoEntry } from '../data/ahorcado'
 import type { CienRound } from '../data/cienArgentinos'
+import type { ImpostorCategory, ImpostorWord } from '../data/impostor'
 import type { MimicaCard } from '../data/mimica'
 import type { PictionaryPrompt } from '../data/pictionary'
 
-export type GameId = 'cien-argentinos' | 'ahorcado' | 'pictionary' | 'mimica'
+export type GameId = 'cien-argentinos' | 'ahorcado' | 'pictionary' | 'mimica' | 'impostor'
 
 export type TournamentMode = 'teams' | 'individual'
 
@@ -35,6 +36,7 @@ export interface UsedContentIds {
   ahorcado: string[]
   pictionary: string[]
   mimica: string[]
+  impostor: string[]
 }
 
 export interface RoundHistoryEntry {
@@ -124,12 +126,58 @@ export interface MimicaSession {
   awarded: boolean
 }
 
+export interface ImpostorPlayerScore {
+  playerId: string
+  role: 'impostor' | 'inocente'
+  points: number
+  reasons: string[]
+}
+
+export interface ImpostorVoteOutcome {
+  votesByVoter: Record<string, string>
+  tally: Record<string, number>
+  isTie: boolean
+  tiedPlayerIds: string[]
+  eliminatedPlayerId: string | null
+  eliminatedWasImpostor: boolean
+  lastBulletPending: boolean
+  lastBulletGuessed: boolean | null
+}
+
+export interface ImpostorSession {
+  phase: 'config' | 'roles' | 'clues' | 'debate' | 'voting' | 'reveal' | 'summary'
+  impostorCount: 1 | 2
+  showCategoryHint: boolean
+  selectedCategory: 'Aleatoria' | ImpostorCategory
+  secretWord: ImpostorWord | null
+  impostorIds: string[]
+  alivePlayerIds: string[]
+  eliminatedPlayerIds: string[]
+  caughtImpostorIds: string[]
+  lastBulletWinnerId: string | null
+  confirmedRolePlayerIds: string[]
+  turnOrder: string[]
+  clueIndex: number
+  clueRoundNumber: number
+  debateDuration: 60 | 90
+  debateSecondsLeft: number
+  debateTimerRunning: boolean
+  votes: Record<string, string>
+  /** Innocents who voted accurately for any impostor across voting rounds of this game */
+  correctImpostorVoterIds: string[]
+  revealDramaticUntil: number | null
+  lastVoteOutcome: ImpostorVoteOutcome | null
+  scoreBreakdown: ImpostorPlayerScore[]
+  awarded: boolean
+}
+
 export interface ActiveGameSession {
   gameId: GameId
   cien?: CienSession
   ahorcado?: AhorcadoSession
   pictionary?: PictionarySession
   mimica?: MimicaSession
+  impostor?: ImpostorSession
 }
 
 export interface TournamentState {
@@ -141,6 +189,7 @@ export interface TournamentState {
   teams: Team[]
   currentTurnIndex: number
   usedIds: UsedContentIds
+  lastImpostorIds: string[]
   muted: boolean
   roundsPlayed: number
   history: RoundHistoryEntry[]
@@ -215,11 +264,22 @@ export const GAMES_META: Record<GameId, GameMeta> = {
     title: 'Dígalo con Mímica',
     shortTitle: 'Mímica',
     subtitle: 'Puro cuerpo, cero palabras',
-    accent: '#FF5C8A',
-    bgTint: 'rgba(255, 92, 138, 0.14)',
-    badgeBg: 'bg-rose-400/15 text-rose-300 border-rose-400/35',
+    accent: '#F472B6',
+    bgTint: 'rgba(244, 114, 182, 0.14)',
+    badgeBg: 'bg-pink-400/15 text-pink-300 border-pink-400/35',
     rulesSummary:
       'Tu tarjeta secreta solo aparece en tu celular. Jugá 1 tarjeta por turno o Modo Ráfaga con reloj en vivo.',
+  },
+  impostor: {
+    id: 'impostor',
+    title: 'El Impostor',
+    shortTitle: 'El Impostor',
+    subtitle: 'Pistas de una palabra, engaño y votación secreta',
+    accent: '#EF4444',
+    bgTint: 'rgba(239, 68, 68, 0.16)',
+    badgeBg: 'bg-red-500/20 text-red-300 border-red-500/45',
+    rulesSummary:
+      'Todos reciben una palabra secreta en su celular salvo 1 o 2 impostores. Den pistas, debatan y descubran quién miente.',
   },
 }
 

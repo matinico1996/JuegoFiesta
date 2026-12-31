@@ -10,6 +10,7 @@ import {
 } from '../../utils/storage'
 import { MandoAhorcadoController } from './MandoAhorcadoController'
 import { MandoCienController } from './MandoCienController'
+import { MandoImpostorController } from './MandoImpostorController'
 import { MandoMimicaController } from './MandoMimicaController'
 import { MandoPictionaryController } from './MandoPictionaryController'
 import { MobileHeader } from './MobileHeader'
@@ -332,6 +333,9 @@ export function MandoApp({ state, connected }: MandoAppProps) {
         )}
         {state.screen === 'game' && state.activeGame === 'mimica' && (
           <MandoMimicaController state={state} player={myPlayer} />
+        )}
+        {state.screen === 'game' && state.activeGame === 'impostor' && (
+          <MandoImpostorController state={state} player={myPlayer} />
         )}
 
         {/* VIEW 4: PODIUM ON PHONE (STAYS LINKED FOR REMATCH!) */}

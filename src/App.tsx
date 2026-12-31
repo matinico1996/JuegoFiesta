@@ -8,6 +8,7 @@ import { SetupScreen } from './components/SetupScreen'
 import { TopBar } from './components/TopBar'
 import { AhorcadoGame } from './components/games/AhorcadoGame'
 import { CienArgentinosGame } from './components/games/CienArgentinosGame'
+import { ImpostorGame } from './components/games/ImpostorGame'
 import { MimicaGame } from './components/games/MimicaGame'
 import { PictionaryGame } from './components/games/PictionaryGame'
 import { MandoApp } from './components/mando/MandoApp'
@@ -42,7 +43,7 @@ export default function App() {
     }
 
     const onTimerTick = (payload: {
-      gameId: 'pictionary' | 'mimica'
+      gameId: 'pictionary' | 'mimica' | 'impostor'
       secondsLeft: number
       timerRunning: boolean
     }) => {
@@ -74,6 +75,19 @@ export default function App() {
             },
           }
         }
+        if (payload.gameId === 'impostor' && prev.session.impostor) {
+          return {
+            ...prev,
+            session: {
+              ...prev.session,
+              impostor: {
+                ...prev.session.impostor,
+                debateSecondsLeft: payload.secondsLeft,
+                debateTimerRunning: payload.timerRunning,
+              },
+            },
+          }
+        }
         return prev
       })
     }
@@ -81,6 +95,7 @@ export default function App() {
     const onSfx = (evt: {
       type: string
       secondsLeft?: number
+      wasImpostor?: boolean
       confetti?: 'normal' | 'grand' | null
     }) => {
       // Play audio & confetti on the TV view only
@@ -109,6 +124,12 @@ export default function App() {
           break
         case 'buzzer-win':
           soundEngine.playBuzzerWin()
+          break
+        case 'drumroll':
+          soundEngine.playDrumroll()
+          break
+        case 'impostor-reveal':
+          soundEngine.playImpostorReveal(Boolean(evt.wasImpostor))
           break
       }
       if (evt.confetti === 'grand') launchConfetti('grand')
@@ -293,6 +314,10 @@ export default function App() {
 
         {state.screen === 'game' && state.activeGame === 'mimica' && (
           <MimicaGame state={state} />
+        )}
+
+        {state.screen === 'game' && state.activeGame === 'impostor' && (
+          <ImpostorGame state={state} />
         )}
 
         {state.screen === 'podium' && (
